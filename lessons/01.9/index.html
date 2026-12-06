@@ -1,0 +1,33 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.9 — Фильтрация показаний датчиков</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.8/index.html">← 01.8</a><a href="../01.10/index.html">01.10 →</a></nav><h1>Урок 01.9. Фильтрация показаний датчиков</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Фильтр полезен, если шум мешает принимать решение, но чрезмерное сглаживание задерживает реакцию. На одном простом эксперименте сравним исходные данные, медиану и экспоненциальное сглаживание.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Подключите один аналоговый датчик линии на GP26 либо проверенный по 01.7 ИК-датчик, изменив <code>PIN</code>. Измеряйте с известным периодом. Для одиночных выбросов хороша медиана из пяти последних отсчётов: сортируем копию окна и берём средний элемент. Для плавного шума удобно экспоненциальное сглаживание y[k]=y[k−1]+α(x[k]−y[k−1]), 0&lt;α≤1. Чем меньше α, тем сильнее сглаживание и больше запаздывание. При α=0,25 и периоде 40 мс фильтр имеет характерное время около 0,14 с. Для робота со скоростью 0,2 м/с это уже несколько сантиметров.</p>
+<p>Заполняем окно первым измерением, чтобы при старте не было искусственного перехода от нулей. Для УЗ-дальномера сначала отбрасываем признак недостоверности −1, затем фильтруем оставшиеся числа; при серии пропусков сообщаем об отсутствии измерения, а не бесконечно держим старую оценку. В этом скетче работаем с непрерывным аналоговым сигналом.</p>
+<p><img src="assets/principle.svg" alt="Фильтр и реакция на скачок" /></p>
+<h2>2. Пример программы</h2>
+<h3>Медиана из пяти и EMA</h3>
+<p><a href="code/filter_compare/filter_compare.ino">Скачать скетч <code>filter_compare.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">const int PIN=26;
+const float ALPHA=0.25f;
+int window[5],pos=0;float ema;
+int median5(){int a[5];for(int i=0;i&lt;5;i++)a[i]=window[i];
+  for(int i=1;i&lt;5;i++){int v=a[i],j=i;while(j&gt;0&amp;&amp;a[j-1]&gt;v){a[j]=a[j-1];j--;}a[j]=v;}
+  return a[2];}
+void setup(){Serial.begin(115200);analogReadResolution(12);
+  int x=analogRead(PIN);for(int &amp;v:window)v=x;ema=x;}
+void loop(){int x=analogRead(PIN);window[pos]=x;pos=(pos+1)%5;ema+=ALPHA*(x-ema);
+  Serial.print(&quot;raw:&quot;);Serial.print(x);Serial.print(&quot;\tmed:&quot;);Serial.print(median5());
+  Serial.print(&quot;\tema:&quot;);Serial.println(ema,1);delay(40);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Откройте Serial Plotter, перемещайте датчик между чёрным и белым. Сравните задержку каждого фильтра. Затем быстро проведите тонкую полоску под датчиком: если фильтр её скрывает, он непригоден для подсчёта поперечных меток. Повторите на неподвижной поверхности и оцените шум до и после обработки.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Попробуйте α=0,1, 0,25 и 0,7; оставьте окно медианы неизменным. Выберите настройку для оценки расстояния и отдельную для следования по линии. Не используйте фильтр автоматически для всех сигналов.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://arduino-pico.readthedocs.io/en/latest/analog.html">Arduino-Pico: АЦП</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

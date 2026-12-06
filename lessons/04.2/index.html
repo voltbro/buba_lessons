@@ -1,0 +1,68 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>04.2 — Разбор заданий заключительного этапа прошлых лет</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../04.1/index.html">← 04.1</a><a href="../04.3/index.html">04.3 →</a></nav><h1>Урок 04.2. Разбор заданий заключительного этапа прошлых лет</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>В финале 2025/26 практический тур имел подготовительную и основную части. Подготовительная позволяла по отдельности проверить базовые манёвры, основная требовала объединить их в более сложную задачу. Это хороший пример того, зачем нужен набор простых функций, а не одна программа на все случаи.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<h3>Подготовительная часть (2026)</h3>
+<p><a href="https://xn--b1ayi3a.xn--l1afu.xn--p1ai/upload/files/Arhive_tasks/2025-26/final/robo/tasks-robo-9-11-prak-day1-final-25-26.pdf">Оригинал задания</a> содержит 10 самостоятельных упражнений. На каждое в том сезоне отводилось до двух минут и один балл. Сдавать можно было в произвольном порядке, число зачётных попыток ограничивалось двумя для каждой задачи. В учебной работе разберём их по инженерным навыкам:</p>
+<table>
+<thead>
+<tr>
+  <th>Номера</th>
+  <th>Основная идея</th>
+  <th>Подготовка</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>1–2, 5</td>
+  <td>Точное перемещение, возврат, пересечение линии и остановка</td>
+  <td>02.4–02.7, 03.7</td>
+</tr>
+<tr>
+  <td>3, 6, 10</td>
+  <td>Поиск груза после случайной расстановки, вывод номера или списка</td>
+  <td>03.4–03.5, 01.12</td>
+</tr>
+<tr>
+  <td>4, 7–9</td>
+  <td>Перенос, разбор и сборка стопок, работа с позициями поля</td>
+  <td>03.6–03.7</td>
+</tr>
+</tbody>
+</table>
+<p>Для работы со стопками используйте механизм подъёма и укладки грузов. Отработайте захват отдельного груза, отделение верхнего элемента и установку на стопку. Упражнение 03.6 посвящено захвату и переносу; подъём и укладку выполняйте отдельными действиями механизма.</p>
+<h3>Основная часть: Колмогоровград</h3>
+<p>В задаче <a href="https://xn--b1ayi3a.xn--l1afu.xn--p1ai/upload/files/Arhive_tasks/2025-26/final/robo/tasks-robo-9-11-prak-day2-final-25-26.pdf">основного этапа 2026</a> центральная зона соединена с девятью периферийными, а дороги образуют известную сеть. Жребий задавал три зоны с одиночным грузом и три с парой грузов разного назначения. Требовалось обследовать исходную расстановку, перенести нижние грузы («открытия») в столицу, перераспределить верхние («гипотезы») и вернуться. В <a href="https://xn--b1ayi3a.xn--l1afu.xn--p1ai/upload/files/Arhive_tasks/2025-26/final/robo/krit-robo-9-11-prak-day2-final-25-26.pdf">карте оценивания</a> отдельно учитывались переносы, остановка, стопка в столице, экранный отчёт, схема и код. При составлении маршрута используйте текст задания и карту оценивания: выпишите требуемые конечные положения грузов и соответствующие им баллы.</p>
+<p>Удобно хранить <code>initial[9]</code> (0 — пусто, 1 — одиночный груз, 2 — стопка) и отдельно изменяемый массив текущего состояния. Для итогового отчёта карта контроля требует группы номеров и контрольную сумму в троичной системе: S = ∑ initial[i]·3^i, где i=0 соответствует городу 1. Не заменяйте этот расчёт простым подсчётом грузов.</p>
+<p><img src="assets/principle.svg" alt="Основной этап: от измерений к плану" /></p>
+<h2>2. Пример программы</h2>
+<h3>Тест хранения карты и троичной контрольной суммы</h3>
+<p><a href="code/city_report/city_report.ino">Скачать скетч <code>city_report.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">// Искусственные данные: только для проверки вычислений.
+const int8_t initial[9]={2,0,1,0,2,1,0,1,2};
+int32_t checksum(const int8_t *a){int32_t s=0,p=1;for(int i=0;i&lt;9;i++){
+  if(a[i]&lt;0||a[i]&gt;2)return -1;s+=a[i]*p;p*=3;
+}return s;}
+void printGroup(int k){bool first=true;for(int i=0;i&lt;9;i++)if(initial[i]==k){
+  if(!first)Serial.print(',');Serial.print(i+1);first=false;
+}Serial.println();}
+void setup(){Serial.begin(115200);}
+void loop(){printGroup(2);printGroup(1);Serial.println(checksum(initial));delay(1000);}
+</code></pre>
+<h3>Почему стоит решать именно подготовительные задачи</h3>
+<p>В прошлом сезоне участникам разрешалось сохранить созданную во время подготовительной части заготовку и получить её в основной части по установленной процедуре. Это не означает разрешения приносить домашний код в 2026/27. Учимся писать функции самостоятельно, проверяем правила актуального этапа и используем учебные материалы до соревнования.</p>
+<h2>3. Проверка результата</h2>
+<p>В тестовом наборе <code>{2,0,1,0,2,1,0,1,2}</code> города со стопками — 1,5,9; с одиночными грузами — 3,6,8. Рассчитайте сумму вручную: 2+9+162+243+2187+13122=15725. Скетч должен вывести те же группы и число. Следующий шаг — заменить тестовый массив результатами обследования. Для экрана используйте 01.12 как основу; для реального задания расширьте вывод до нескольких строк и разделителей. Полученный модуль отчёта включите в программу обследования и перемещения грузов.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Разделите группу на две части: первая проектирует алгоритм обследования и план перемещений, вторая проверяет механику на стопках. Затем совместите работы на небольшом поле из трёх зон. Для девяти зон оцените время каждого действия; сравните сумму со временем официальной попытки 2026 года (3 минуты). Если времени не хватает, найдите наиболее полезные по карте контроля действия, сохраняя корректность и автономность.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/metodika/zakl/">ЦПМК: разборы заключительного этапа 25/26</a>.</li>
+<li><a href="https://vsosh.yandex.ru/robotics/archive">Архив Яндекса: оригиналы и критерии</a>.</li>
+<li><a href="https://xn--b1ayi3a.xn--l1afu.xn--p1ai/upload/files/Arhive_tasks/2025-26/final/robo/tasks-robo-9-11-prak-day1-final-25-26.pdf">Подготовительная часть, PDF</a>.</li>
+<li><a href="https://xn--b1ayi3a.xn--l1afu.xn--p1ai/upload/files/Arhive_tasks/2025-26/final/robo/tasks-robo-9-11-prak-day2-final-25-26.pdf">Основная часть, PDF</a>.</li>
+<li><a href="https://xn--b1ayi3a.xn--l1afu.xn--p1ai/upload/files/Arhive_tasks/2025-26/final/robo/krit-robo-9-11-prak-day2-final-25-26.pdf">Карта оценивания, PDF</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

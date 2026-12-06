@@ -1,0 +1,43 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.5 — Определение размеров и классификация объектов</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../03.4/index.html">← 03.4</a><a href="../03.6/index.html">03.6 →</a></nav><h1>Урок 03.5. Определение размеров и классификация объектов</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>В задачах прошлых лет встречается различение пустой зоны, одиночного кубика и башенки. Чтобы не подгонять программу под конкретный предмет, выделим измеряемый признак — высоту — и построим решение на калибровочных данных.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Робот должен остановиться в воспроизводимой позиции относительно исследуемой зоны. Дальномер можно направить вниз с высокой стойки, если держатель и диапазон датчика позволяют увидеть поверхность поля и верх предмета. Измерьте расстояние d0 до пустого поля. Если верх объекта находится под датчиком, оценка высоты h=d0−d. Не используйте эту формулу для датчика, смотрящего сбоку. Для узких кубиков УЗ-луч может захватывать фон, а Sharp требует соблюдения минимальной дистанции; проверьте оба варианта на реальной геометрии.</p>
+<p>В упражнении используем кубики высотой H=5 см; расстояние от датчика до пустого поля d0=35 см. Тогда классы 0, 1, 2, 3 соответствуют высотам 0, 5, 10, 15 см. Выбираем ближайший класс, но принимаем его только в пределах допуска 1,5 см. Если разность больше, результат неизвестен. Снимаем пять измерений с интервалом 65 мс и берём медиану только если все пять достоверны; это строгая политика для учебного измерения. В реальной задаче можно потребовать минимум три валидных показания и отдельно оценить разброс.</p>
+<p>Установите датчик на безопасной высоте, подставьте реальные размеры и убедитесь, что все ожидаемые расстояния находятся в рабочем диапазоне. Скетч не двигает робота и показывает только результат обследования.</p>
+<p><img src="assets/principle.svg" alt="Классификация по высоте" /></p>
+<h2>2. Пример программы</h2>
+<h3>Медианная оценка высоты и класс</h3>
+<p><a href="code/height_class/height_class.ino">Скачать скетч <code>height_class.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">const int TRIG=8,ECHO=9; // согласование 5 В обязательно (01.2)
+void initUS(){pinMode(TRIG,OUTPUT);digitalWrite(TRIG,LOW);pinMode(ECHO,INPUT);}
+float distanceCM(){
+  digitalWrite(TRIG,LOW);delayMicroseconds(3);
+  digitalWrite(TRIG,HIGH);delayMicroseconds(10);digitalWrite(TRIG,LOW);
+  unsigned long t=pulseIn(ECHO,HIGH,25000);
+  if(t==0)return -1;
+  float d=t*0.0343f/2;
+  return (d&gt;=2 &amp;&amp; d&lt;=400)?d:-1;
+}
+const bool CALIBRATED=false;
+const float EMPTY_DISTANCE_CM=35.0f,H=5.0f,TOL=1.5f; // только пример
+float medianDistance(){float a[5];bool ok=true;
+  for(int i=0;i&lt;5;i++){a[i]=distanceCM();if(a[i]&lt;0)ok=false;delay(65);}if(!ok)return -1;
+  for(int i=1;i&lt;5;i++){float v=a[i];int j=i;while(j&gt;0&amp;&amp;a[j-1]&gt;v){a[j]=a[j-1];j--;}a[j]=v;}return a[2];}
+int classify(float d){if(!CALIBRATED||d&lt;0)return -1;float h=EMPTY_DISTANCE_CM-d;int best=-1;float err=TOL;
+  for(int k=0;k&lt;=3;k++){float e=abs(h-k*H);if(e&lt;=err){err=e;best=k;}}return best;}
+void setup(){Serial.begin(115200);initUS();}
+void loop(){float d=medianDistance();Serial.print(d,1);Serial.print(' ');Serial.println(classify(d));delay(200);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Подставьте пустую зону, одиночный кубик, две и три детали. Проведите минимум десять измерений каждого класса, смещая объект в пределах разрешённой зоны. Запишите таблицу фактических и распознанных классов, включая «неизвестно». Если распределения перекрываются, измените геометрию датчика, а не только допуск. Проверьте, что предметы не попадают в мёртвую зону.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Предложите метод оценки ширины объекта боковым датчиком во время медленного движения: ширина вдоль маршрута примерно равна разности энкодерных путей между входом и выходом из области обнаружения. Оцените влияние размера луча и задержки измерений.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/metodika/region25_26/">Задачи прошлого сезона и разборы</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/metodika/robot-assembly/">Сборка БУБА</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

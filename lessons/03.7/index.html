@@ -1,0 +1,113 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.7 — Навигация по известному полю</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../03.6/index.html">← 03.6</a><a href="../04.1/index.html">04.1 →</a></nav><h1>Урок 03.7. Навигация по известному полю</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Олимпиадное поле часто известно заранее. Нет необходимости решать задачу построения карты: достаточно описать участки маршрута, условия их завершения и действия в контрольных зонах.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Разделим план на короткие команды: ехать на заданное расстояние, повернуть на угол, обследовать зону, выполнить действие. Координаты и размеры берём из чертежа поля, а не из случайного пробного заезда. Если есть линия и поперечные метки, используем их для локальной коррекции: один ошибочный поворот иначе увеличивает ошибку следующих участков. В этой тренировке сначала построим маршрут по энкодерам на свободном квадрате со стороной 0,30 м. Это не глобальная одометрия и не поиск неизвестного пути.</p>
+<p>Храним последовательность из команд и параметров в массиве <code>route</code>. Так мы отделяем описание поля от выполнения. Движение и поворот используют функцию из уроков 02.5–02.6. Если какой-либо участок не завершён, прерываем сценарий. Для реального полигона добавим тип команды «ехать до N-й метки» (03.3), «обследовать» (03.5) и «переместить» (03.6). Переход к следующему участку должен зависеть от результата предыдущего.</p>
+<p>Начальная ориентация важна не меньше координаты. Отметьте положение центра оси и направление. Не рассчитывайте, что робот вернётся в исходную точку точно: ошибка эффективной колеи и проскальзывание накапливаются. При наличии доступных меток разумнее привязываться к ним.</p>
+<p><img src="assets/principle.svg" alt="Маршрут по известным узлам" /></p>
+<p>Пример автономный: в папке скетча находится один <code>.ino</code>. В начале файла оставлены учебные знаки приводов и, где необходимо, геометрические параметры. Сначала выполните проверки 01.3 и 01.4, затем внесите свои значения и только после этого установите <code>CONFIRMED=true</code>. Старт — после нажатия и отпускания SB1 (GP12); до старта моторы выключены. По завершении или тайм-ауту они отключаются. Это остановка выбегом: оставьте запас свободного пространства и держите выключатель доступным.</p>
+<h2>2. Пример программы</h2>
+<h3>Массив примитивов движения и поворота</h3>
+<p><a href="code/known_route/known_route.ino">Скачать скетч <code>known_route.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">// Учебная привязка X1 = левый, X2 = правый. Проверьте на подставке.
+const int L1=10, L2=11, R1=14, R2=15;
+const int MOTOR_L_SIGN=1, MOTOR_R_SIGN=-1; // заменить по тесту 01.3
+const bool CONFIRMED=false; // true только после проверки знаков и монтажа
+void motor(int a,int b,int u) {
+  u=constrain(u,-255,255);
+  if(u&gt;=0){analogWrite(b,0);analogWrite(a,u);}
+  else {analogWrite(a,0);analogWrite(b,-u);}
+}
+void drive(int l,int r){motor(L1,L2,l*MOTOR_L_SIGN);motor(R1,R2,r*MOTOR_R_SIGN);}
+void stopDrive(){drive(0,0);} // выбег, не мгновенная остановка
+void initDrive(){
+  const int pins[]={L1,L2,R1,R2}; for(int p: pins){pinMode(p,OUTPUT);digitalWrite(p,LOW);}
+  analogWriteRange(255); analogWriteFreq(20000);
+  stopDrive();
+}
+const int LA=2, LB=3, RA=6, RB=7;
+const int ENC_L_SIGN=1, ENC_R_SIGN=-1; // заменить по тесту 01.4
+volatile int32_t nL=0,nR=0;
+volatile uint8_t prevL=0,prevR=0;
+const int8_t Q[16]={0,1,-1,0, -1,0,0,1, 1,0,0,-1, 0,-1,1,0};
+uint8_t readAB(int a,int b){return (digitalRead(a)&lt;&lt;1)|digitalRead(b);}
+void irqL(){uint8_t s=readAB(LA,LB);nL+=Q[(prevL&lt;&lt;2)|s];prevL=s;}
+void irqR(){uint8_t s=readAB(RA,RB);nR+=Q[(prevR&lt;&lt;2)|s];prevR=s;}
+void initEnc(){
+  pinMode(LA,INPUT_PULLUP);pinMode(LB,INPUT_PULLUP);
+  pinMode(RA,INPUT_PULLUP);pinMode(RB,INPUT_PULLUP);
+  prevL=readAB(LA,LB);prevR=readAB(RA,RB);
+  attachInterrupt(digitalPinToInterrupt(LA),irqL,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LB),irqL,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RA),irqR,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RB),irqR,CHANGE);
+}
+void counts(int32_t &amp;l,int32_t &amp;r){
+  noInterrupts();l=nL;r=nR;interrupts();
+  l*=ENC_L_SIGN;r*=ENC_R_SIGN;
+}
+// Параметры колёс: внесите результаты калибровки перед CONFIRMED=true.
+const float NL=1000, NR=1000; // отсчётов за оборот колеса, x4
+const float DL=0.063f, DR=0.063f; // эффективные диаметры, м
+const float B=0.140f; // эффективная колея, м
+const float PI_F=3.14159265f;
+float mL(int32_t n){return PI_F*DL*n/NL;}
+float mR(int32_t n){return PI_F*DR*n/NR;}
+const int START_PIN=12;
+void waitStart(){
+  pinMode(START_PIN,INPUT_PULLDOWN);
+  while(digitalRead(START_PIN))delay(10);
+  while(!digitalRead(START_PIN))delay(10);
+  delay(35);
+  while(digitalRead(START_PIN))delay(10);
+  delay(100);
+}
+// Один закон для движения по прямой и поворота на месте.
+// goalL, goalR — знаковые пути колёс в метрах (оба ненулевые).
+bool moveWheels(float goalL,float goalR){
+  int32_t l0,r0;counts(l0,r0);unsigned long t0=millis();
+  const int sl=goalL&gt;0?1:-1,sr=goalR&gt;0?1:-1;
+  float gl=abs(goalL),gr=abs(goalR);
+  while(millis()-t0&lt;8000){
+    int32_t l,r;counts(l,r);
+    float pl=sl*mL(l-l0),pr=sr*mR(r-r0);
+    float remL=gl-pl,remR=gr-pr;
+    if(remL&lt;=0 &amp;&amp; remR&lt;=0){stopDrive();delay(300);return true;}
+    float remain=max(remL,remR);
+    int base=constrain(int(60+remain*240),60,130); // настроить по опыту
+    int corr=constrain(int(220*(pl-pr)),-35,35);
+    int ul=remL&gt;0?constrain(base-corr,0,160):0;
+    int ur=remR&gt;0?constrain(base+corr,0,160):0;
+    drive(sl*ul,sr*ur);delay(10);
+  }
+  stopDrive();delay(300);return false;
+}
+enum Kind{FORWARD,TURN};
+struct Step{Kind kind;float value;};
+const Step route[]={{FORWARD,.30f},{TURN,90},{FORWARD,.30f},{TURN,90},{FORWARD,.30f},{TURN,90},{FORWARD,.30f},{TURN,90}};
+void setup(){
+  Serial.begin(115200);initDrive();
+  initEnc();if(!CONFIRMED){Serial.println(&quot;Check configuration first&quot;);return;} waitStart();
+  for(unsigned i=0;i&lt;sizeof(route)/sizeof(route[0]);i++){
+    const Step &amp;s=route[i];bool ok;
+    if(s.kind==FORWARD)ok=moveWheels(s.value,s.value);
+    else{float a=s.value*PI_F/180;ok=moveWheels(-B*a/2,B*a/2);}
+    if(!ok){Serial.print(&quot;Failed step &quot;);Serial.println(i);break;}
+    Serial.print(&quot;Completed step &quot;);Serial.println(i);delay(200);
+  }stopDrive();
+}
+
+void loop(){delay(100);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Выполните один участок и один поворот отдельно. Затем запустите весь квадрат. Сравните конечные положение и ориентацию с началом. Проверьте, что при искусственно вызванном тайм-ауте (например, уменьшите лимит в коде) программа не продолжает маршрут. Добавьте промежуточную отметку для проверки накопления ошибки. Все заезды проводите на свободной площадке.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Разметьте прямоугольное поле с тремя контрольными зонами. Составьте таблицу команд для посещения зон в заданном порядке; предусмотрите проверку достижения и конечную остановку. Замените один участок движения по расстоянию на следование до метки.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">Приложение 2, навигация на известном поле</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

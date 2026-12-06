@@ -1,0 +1,47 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.4 — Опрос квадратурных энкодеров</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.3/index.html">← 01.3</a><a href="../01.5/index.html">01.5 →</a></nav><h1>Урок 01.4. Опрос квадратурных энкодеров</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Научимся измерять вращение, не завися от скорости работы основного цикла. Энкодер позволяет узнать не только число оборотов, но и направление. Это основа следующих уроков по движению.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Два канала A и B каждого энкодера подключены к GP2/3 (X1) и GP6/7 (X2). Питание и распиновку кабелей проверьте по уроку 01.2. На четырёх состояниях 00, 01, 11, 10 строится цикл; обратная последовательность означает обратное вращение. Если регистрировать изменения обоих каналов, получим четыре отсчёта на электрический период (x4). Это не обязательно четыре отсчёта за оборот вала: число периодов зависит от энкодера и редуктора.</p>
+<p>В таблице <code>Q</code> хранится приращение для перехода из старого состояния в новое. Недопустимый скачок сразу двух битов даёт ноль; его появление при быстрых движениях может означать пропуск фронтов или помеху. Прерывания используются только для чтения и увеличения счётчика; печать из обработчика не нужна. Пара счётчиков копируется в основной цикл при кратковременно запрещённых прерываниях. Здесь используется одно ядро Pico.</p>
+<p>При ручной проверке выключите питание двигателей или исключите их случайный запуск; питание энкодеров должно быть штатным. Если редуктор плохо прокручивается вручную, не прикладывайте чрезмерного усилия, используйте короткий моторный тест на подставке.</p>
+<p><img src="assets/principle.svg" alt="Квадратурные сигналы" /></p>
+<h2>2. Пример программы</h2>
+<h3>Чтение двух энкодеров без управления моторами</h3>
+<p><a href="code/encoder_test/encoder_test.ino">Скачать скетч <code>encoder_test.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">const int LA=2, LB=3, RA=6, RB=7;
+const int ENC_L_SIGN=1, ENC_R_SIGN=-1; // заменить по тесту 01.4
+volatile int32_t nL=0,nR=0;
+volatile uint8_t prevL=0,prevR=0;
+const int8_t Q[16]={0,1,-1,0, -1,0,0,1, 1,0,0,-1, 0,-1,1,0};
+uint8_t readAB(int a,int b){return (digitalRead(a)&lt;&lt;1)|digitalRead(b);}
+void irqL(){uint8_t s=readAB(LA,LB);nL+=Q[(prevL&lt;&lt;2)|s];prevL=s;}
+void irqR(){uint8_t s=readAB(RA,RB);nR+=Q[(prevR&lt;&lt;2)|s];prevR=s;}
+void initEnc(){
+  pinMode(LA,INPUT_PULLUP);pinMode(LB,INPUT_PULLUP);
+  pinMode(RA,INPUT_PULLUP);pinMode(RB,INPUT_PULLUP);
+  prevL=readAB(LA,LB);prevR=readAB(RA,RB);
+  attachInterrupt(digitalPinToInterrupt(LA),irqL,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LB),irqL,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RA),irqR,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RB),irqR,CHANGE);
+}
+void counts(int32_t &amp;l,int32_t &amp;r){
+  noInterrupts();l=nL;r=nR;interrupts();
+  l*=ENC_L_SIGN;r*=ENC_R_SIGN;
+}
+void setup(){Serial.begin(115200);initEnc();}
+void loop(){int32_t l,r;counts(l,r);Serial.print(l);Serial.print('\t');Serial.println(r);delay(100);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Поверните левое колесо в сторону движения вперёд на один оборот, затем правое. Показания соответствующего канала должны увеличиться; если уменьшаются, измените <code>ENC_L_SIGN</code> или <code>ENC_R_SIGN</code>. Проверьте, что при остановке числа не меняются, а при возврате к метке примерно возвращаются к исходным. Нанесите метку на колесо, измерьте приращение за 5–10 полных оборотов и разделите на число оборотов. Это ваши NL и NR для x4, а не паспортное значение, угаданное по мотору. Повторите опыт в обратном направлении.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Сравните измерение одного оборота и десяти. Объясните, почему второй способ снижает относительную ошибку установки метки. Запишите отдельно знаки моторов, знаки энкодеров и число отсчётов за оборот.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/tools/interconnection-board/5.2.1G/">Карта платы</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/metodika/code/">Методика ЦПМК: примеры кода</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

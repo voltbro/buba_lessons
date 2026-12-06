@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 420" role="img" aria-labelledby="title desc">
+<title id="title">Региональный этап: календарь и баллы</title><desc id="desc">23 января практика девятых классов, проект десятых и одиннадцатых; 24 января теория; 25 января проект девятых, практика десятых и одиннадцатых. Теория 45, практика 35, проект 20 баллов.</desc>
+<rect x="1" y="1" width="858" height="418" rx="18" fill="#f5f8fc" stroke="#dbe3ee"/>
+<g font-family="Arial, DejaVu Sans, sans-serif" fill="#192c42">
+<text x="32" y="42" font-size="18" font-weight="bold" fill="#52657b">РЕГИОНАЛЬНЫЙ ЭТАП · 2026/27</text>
+<text x="32" y="86" font-size="34" font-weight="bold">23–25 января 2027</text>
+<g font-size="17" font-weight="bold" text-anchor="middle"><text x="300" y="132">23 января</text><text x="510" y="132">24 января</text><text x="720" y="132">25 января</text></g>
+<g font-size="18" font-weight="bold"><text x="32" y="186">9 класс</text><text x="32" y="253">10–11 классы</text></g>
+<g><rect x="200" y="150" width="200" height="56" rx="8" fill="#186b92"/><rect x="410" y="150" width="200" height="123" rx="8" fill="#e1e7f0"/><rect x="620" y="150" width="200" height="56" rx="8" fill="#e6e3f1"/><rect x="200" y="217" width="200" height="56" rx="8" fill="#e6e3f1"/><rect x="620" y="217" width="200" height="56" rx="8" fill="#186b92"/></g>
+<g font-size="19" text-anchor="middle" font-weight="bold"><text x="300" y="185" fill="white">Практика</text><text x="510" y="218">Теория</text><text x="720" y="185">Проект</text><text x="300" y="252">Проект</text><text x="720" y="252" fill="white">Практика</text></g>
+<text x="32" y="316" font-size="19" font-weight="bold">100 баллов — максимум</text>
+<rect x="32" y="335" width="358" height="44" rx="5" fill="#e1e7f0"/><rect x="394" y="335" width="279" height="44" rx="5" fill="#186b92"/><rect x="677" y="335" width="151" height="44" rx="5" fill="#e6e3f1"/>
+<g font-size="17" text-anchor="middle" font-weight="bold"><text x="211" y="362">Теория · 45</text><text x="533.5" y="362" fill="white">Практика · 35</text><text x="752.5" y="362">Проект · 20</text></g>
+<text x="32" y="401" font-size="13" fill="#52657b">Приказ № 692 от 08.10.2026; требования РЭ, § 2.2–2.5.</text>
+</g></svg>

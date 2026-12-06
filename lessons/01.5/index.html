@@ -1,0 +1,30 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.5 — Опрос датчиков линии</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.4/index.html">← 01.4</a><a href="../01.6/index.html">01.6 →</a></nav><h1>Урок 01.5. Опрос датчиков линии</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Аналоговый датчик линии сообщает, сколько отражённого света он воспринимает. Прежде чем писать алгоритм движения, посмотрим на измерения в реальном времени. Это позволит отличать проблему монтажа от ошибки в программе.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Установите два TCRT5000 перед осью колёс, чувствительными элементами вниз. Используйте выходы AO и принятую учебную конфигурацию GP26/GP27. Согласуйте питание модулей и уровни сигнала по 01.2. Высоту подберите по паспорту модуля и эксперименту: слишком большой зазор снижает контраст, а слишком малый может мешать движению. Расстояние между датчиками подберите под ширину разметки.</p>
+<p>АЦП Pico позволяет использовать 12-битный диапазон 0–4095. В Arduino-Pico явно устанавливаем <code>analogReadResolution(12)</code>, чтобы программа не зависела от разрешения по умолчанию. При условном опорном напряжении 3,3 В напряжение можно оценить как 3,3·raw/4095. Для движения нам обычно нужны не вольты, а относительная степень затемнения. Белый фон и чёрная линия могут давать противоположный порядок значений в разных схемах модулей; не будем заранее считать, что чёрное всегда больше белого.</p>
+<p>Используйте обычный белый и чёрный материал поля, а не только руку или стол. Внешнее освещение тоже влияет на результаты.</p>
+<p><img src="assets/principle.svg" alt="Расположение датчиков перед осью колёс" /></p>
+<h2>2. Пример программы</h2>
+<h3>Два аналоговых канала для Serial Plotter</h3>
+<p><a href="code/line_raw/line_raw.ino">Скачать скетч <code>line_raw.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">void setup(){Serial.begin(115200);analogReadResolution(12);}
+void loop(){
+  Serial.print(&quot;L:&quot;);Serial.print(analogRead(26));
+  Serial.print(&quot;\tR:&quot;);Serial.println(analogRead(27));
+  delay(40);
+}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Откройте Serial Plotter и поочерёдно подведите каждый датчик над белым и чёрным. Две кривые должны отчётливо различать поверхности. При неподвижном роботе проверьте шум. Измените высоту на несколько миллиметров и сравните размах сигналов. Если один канал постоянно у предела 0 или 4095, сначала проверьте его подключение, питание и положение.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Запишите по 20–50 показаний обоих каналов над белым и чёрным, затем на границе. Определите средние и разброс. Попробуйте разное освещение. Эти данные понадобятся для урока 01.6.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://arduino-pico.readthedocs.io/en/latest/analog.html">Arduino-Pico: АЦП</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/metodika/robot-assembly/">Сборка БУБА</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

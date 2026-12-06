@@ -1,0 +1,60 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>02.2 — Измерение скорости вращения колёс</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../02.1/index.html">← 02.1</a><a href="../02.3/index.html">02.3 →</a></nav><h1>Урок 02.2. Измерение скорости вращения колёс</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Счётчик энкодера из урока 01.4 сообщает положение. Чтобы получить скорость, возьмём приращение счётчика за известный промежуток времени. Этот способ легко повторить в условиях практического тура.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Пусть N — число отсчётов x4 за оборот колеса, Δn — изменение счётчика, Δt — время между измерениями в секундах. Тогда скорость вращения в оборотах в секунду равна Δn/(N·Δt), в об/мин — 60Δn/(N·Δt). Для линейной скорости умножаем на длину окружности πD. Знак сохраняем, поэтому движение назад даст отрицательную скорость.</p>
+<p>Например, при условных N=1000, Δn=200 и Δt=0,2 с получаем 60 об/мин; для D=0,063 м это примерно 0,198 м/с. Эти числа иллюстрируют расчёт, не спецификацию БУБА. В скетче используем <code>millis()</code> и фактическую разность времени. Период измерения 100 мс: короткое окно быстрее реагирует, но при низкой скорости усиливает влияние квантования.</p>
+<p>На подставке прокрутите колёса вручную, если механика это допускает. Для измерения под нагрузкой можно перенести функции в проверенный моторный скетч. Устанавливать энкодерную библиотеку не требуется.</p>
+<p><img src="assets/principle.svg" alt="Счётчик и оценка скорости" /></p>
+<h2>2. Пример программы</h2>
+<h3>Частота вращения и линейная скорость</h3>
+<p><a href="code/wheel_speed/wheel_speed.ino">Скачать скетч <code>wheel_speed.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">const int LA=2, LB=3, RA=6, RB=7;
+const int ENC_L_SIGN=1, ENC_R_SIGN=-1; // заменить по тесту 01.4
+volatile int32_t nL=0,nR=0;
+volatile uint8_t prevL=0,prevR=0;
+const int8_t Q[16]={0,1,-1,0, -1,0,0,1, 1,0,0,-1, 0,-1,1,0};
+uint8_t readAB(int a,int b){return (digitalRead(a)&lt;&lt;1)|digitalRead(b);}
+void irqL(){uint8_t s=readAB(LA,LB);nL+=Q[(prevL&lt;&lt;2)|s];prevL=s;}
+void irqR(){uint8_t s=readAB(RA,RB);nR+=Q[(prevR&lt;&lt;2)|s];prevR=s;}
+void initEnc(){
+  pinMode(LA,INPUT_PULLUP);pinMode(LB,INPUT_PULLUP);
+  pinMode(RA,INPUT_PULLUP);pinMode(RB,INPUT_PULLUP);
+  prevL=readAB(LA,LB);prevR=readAB(RA,RB);
+  attachInterrupt(digitalPinToInterrupt(LA),irqL,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LB),irqL,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RA),irqR,CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RB),irqR,CHANGE);
+}
+void counts(int32_t &amp;l,int32_t &amp;r){
+  noInterrupts();l=nL;r=nR;interrupts();
+  l*=ENC_L_SIGN;r*=ENC_R_SIGN;
+}
+// Параметры колёс: внесите результаты калибровки перед CONFIRMED=true.
+const float NL=1000, NR=1000; // отсчётов за оборот колеса, x4
+const float DL=0.063f, DR=0.063f; // эффективные диаметры, м
+const float B=0.140f; // эффективная колея, м
+const float PI_F=3.14159265f;
+float mL(int32_t n){return PI_F*DL*n/NL;}
+float mR(int32_t n){return PI_F*DR*n/NR;}
+int32_t oldL,oldR;unsigned long last;
+void setup(){Serial.begin(115200);initEnc();counts(oldL,oldR);last=millis();}
+void loop(){unsigned long now=millis();if(now-last&lt;100)return;
+  float dt=(now-last)*0.001f;int32_t l,r;counts(l,r);
+  Serial.print(60.0f*(l-oldL)/(NL*dt),2);Serial.print(' ');
+  Serial.print(60.0f*(r-oldR)/(NR*dt),2);Serial.print(' ');
+  Serial.print(mL(l-oldL)/dt,3);Serial.print(' ');Serial.println(mR(r-oldR)/dt,3);
+  oldL=l;oldR=r;last=now;
+}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Введите измеренные NL/NR и DL/DR. При равномерном вращении значения об/мин должны быть приблизительно постоянны; при остановке — близки к нулю. Проверьте отрицательный знак при вращении назад. Поверните колесо ровно один оборот за измеренное внешним секундомером время и сравните среднюю оценку. Если оценки прыгают, сначала убедитесь, что отсчёты не теряются.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Измените окно измерения со 100 до 50 и 250 мс. Сравните задержку, шум и минимальный различимый шаг скорости, равный 60/(N·Δt) об/мин. Подберите окно для регулятора.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/metodika/code/">Примеры ЦПМК</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

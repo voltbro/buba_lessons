@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 430" role="img" aria-labelledby="title desc">
+<title id="title">Программное обеспечение и ограничения</title><desc id="desc">Arduino и штатные библиотеки предусмотрены; дополнительные библиотеки и перенос своего кода нужно уточнять; интернет, обмен информацией и ИИ запрещены.</desc>
+<rect x="1" y="1" width="858" height="428" rx="18" fill="#f5f8fc" stroke="#dbe3ee"/>
+<g font-family="Arial, DejaVu Sans, sans-serif" fill="#192c42">
+<text x="32" y="43" font-size="18" font-weight="bold" fill="#52657b">ПРОГРАММИРОВАНИЕ · ЧТО РАЗРЕШЕНО</text>
+<g><rect x="32" y="65" width="796" height="96" rx="10" fill="#e5f1eb"/><rect x="32" y="174" width="796" height="109" rx="10" fill="#fff0d7"/><rect x="32" y="296" width="796" height="96" rx="10" fill="#f6e4e5"/></g>
+<g font-weight="bold" font-size="20"><text x="53" y="94" fill="#245c47">Предусмотрено</text><text x="53" y="203" fill="#764900">Требует уточнения</text><text x="53" y="325" fill="#8b343a">Запрещено</text></g>
+<g font-size="18"><text x="53" y="122">Arduino IDE 2.x, Pico Core, Servo, Wire, SPI</text><text x="53" y="146">Собственные функции, написанные во время отладки</text><text x="53" y="231">Дополнительные библиотеки, готовые примеры на ПК</text><text x="53" y="257">Перенос заранее написанного кода — разрешение не установлено</text><text x="53" y="353">Интернет, обмен информацией, ИИ-ассистенты</text><text x="53" y="377">Собственные справочные материалы и устройства связи</text></g>
+<text x="32" y="414" font-size="13" fill="#52657b">Требования РЭ, § 4.6, 6.2–6.3, 11.3.1; приложение 2, п. 16.</text>
+</g></svg>

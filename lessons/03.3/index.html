@@ -1,0 +1,73 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.3 — Распознавание и подсчёт поперечной разметки</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../03.2/index.html">← 03.2</a><a href="../03.4/index.html">03.4 →</a></nav><h1>Урок 03.3. Распознавание и подсчёт поперечной разметки</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Поперечная метка часто обозначает зону контроля или перекрёсток. Нам нужно зарегистрировать событие один раз, даже если робот некоторое время находится на полосе. Это отдельная задача от обычного следования по линии.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Используйте двухдатчиковую конфигурацию 03.2. На учебном поле поперечная полоса пересекает основную линию и достаточно широка, чтобы оба датчика одновременно видели чёрное. В обычном положении оба датчика видят края, а не сплошное чёрное. Условие входа: qL&gt;0,75 и qR&gt;0,75. Выход: хотя бы один датчик ниже 0,45. Эти значения требуют настройки.</p>
+<p>Вводим состояние <code>inside</code>: увеличиваем счётчик только при подтверждённом переходе снаружи внутрь, затем ждём выхода. Дополнительно подтверждаем состояние тремя последовательными чтениями (примерно 30 мс). Это создаёт минимальную длительность импульса, поэтому проверьте, что при выбранной скорости метка не проходит быстрее. На узкой разметке лучше использовать меньшее число отсчётов или энкодеры.</p>
+<p>На самой метке оба показания близки к 1, поворотная поправка плохо определена. В нашем простом поле оставляем нулевую поправку, проезжаем прямо до выхода. При достижении третьей метки выключаем двигатели уже на входе. Это именно учебное конечное условие; если по заданию центр робота должен быть в зоне, потребуется измерить смещение датчиков относительно оси и при необходимости доехать.</p>
+<p><img src="assets/principle.svg" alt="Поперечная линия и два датчика" /></p>
+<p>Пример автономный: в папке скетча находится один <code>.ino</code>. В начале файла оставлены учебные знаки приводов и, где необходимо, геометрические параметры. Сначала выполните проверки 01.3 и 01.4, затем внесите свои значения и только после этого установите <code>CONFIRMED=true</code>. Старт — после нажатия и отпускания SB1 (GP12); до старта моторы выключены. По завершении или тайм-ауту они отключаются. Это остановка выбегом: оставьте запас свободного пространства и держите выключатель доступным.</p>
+<h2>2. Пример программы</h2>
+<h3>Счётчик меток с гистерезисом</h3>
+<p><a href="code/cross_count/cross_count.ino">Скачать скетч <code>cross_count.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">// Учебная привязка X1 = левый, X2 = правый. Проверьте на подставке.
+const int L1=10, L2=11, R1=14, R2=15;
+const int MOTOR_L_SIGN=1, MOTOR_R_SIGN=-1; // заменить по тесту 01.3
+const bool CONFIRMED=false; // true только после проверки знаков и монтажа
+void motor(int a,int b,int u) {
+  u=constrain(u,-255,255);
+  if(u&gt;=0){analogWrite(b,0);analogWrite(a,u);}
+  else {analogWrite(a,0);analogWrite(b,-u);}
+}
+void drive(int l,int r){motor(L1,L2,l*MOTOR_L_SIGN);motor(R1,R2,r*MOTOR_R_SIGN);}
+void stopDrive(){drive(0,0);} // выбег, не мгновенная остановка
+void initDrive(){
+  const int pins[]={L1,L2,R1,R2}; for(int p: pins){pinMode(p,OUTPUT);digitalWrite(p,LOW);}
+  analogWriteRange(255); analogWriteFreq(20000);
+  stopDrive();
+}
+const int START_PIN=12;
+void waitStart(){
+  pinMode(START_PIN,INPUT_PULLDOWN);
+  while(digitalRead(START_PIN))delay(10);
+  while(!digitalRead(START_PIN))delay(10);
+  delay(35);
+  while(digitalRead(START_PIN))delay(10);
+  delay(100);
+}
+const int LINE_L=26, LINE_R=27;
+// Калибровка датчиков: внесите средние белого и чёрного из 01.6.
+const int WL=800, BL=3200, WR=800, BR=3200;
+float darkness(int raw,int white,int black){
+  if(abs(black-white)&lt;100)return 0; // непригодная калибровка
+  return constrain(float(raw-white)/(black-white),0.0f,1.0f);
+}
+float leftDark(){return darkness(analogRead(LINE_L),WL,BL);}
+float rightDark(){return darkness(analogRead(LINE_R),WR,BR);}
+bool lineCalOK(){return abs(BL-WL)&gt;=100 &amp;&amp; abs(BR-WR)&gt;=100;}
+void setup(){
+  Serial.begin(115200);initDrive();
+  analogReadResolution(12);if(!lineCalOK())return;if(!CONFIRMED){Serial.println(&quot;Check configuration first&quot;);return;} waitStart();
+  bool inside=false;int stable=0,count=0;unsigned long t0=millis(),lastSeen=t0;
+  while(millis()-t0&lt;10000){float l=leftDark(),r=rightDark();unsigned long now=millis();
+    if(l&gt;0.10f||r&gt;0.10f)lastSeen=now;if(now-lastSeen&gt;250)break;
+    bool transition=inside?(l&lt;0.45f||r&lt;0.45f):(l&gt;0.75f&amp;&amp;r&gt;0.75f);
+    stable=transition?stable+1:0;
+    if(stable&gt;=3){inside=!inside;stable=0;if(inside){count++;Serial.println(count);if(count==3)break;}}
+    int c=inside?0:constrain(int(100*(l-r)),-80,80);drive(80-c,80+c);delay(10);
+  }stopDrive();
+}
+
+void loop(){delay(100);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Сначала медленно проведите робота вручную через одну метку и наблюдайте значения q. Проверьте, что обычная линия не удовлетворяет условию входа. Затем выполните заезд с тремя метками. Первая должна быть засчитана только после старта; начинайте вне метки. Если счётчик пропускает полосы, уменьшите скорость или порог подтверждения. Если считает одну дважды, проверьте гистерезис, шум и взаимное расположение датчиков.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Измените ширину одной метки и расстояние между двумя. Измерьте минимальную ширину, при которой событие устойчиво распознаётся на вашей скорости. Добавьте отдельный режим «пропустить N меток, остановиться на N+1».</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">Приложение 2, подсчёт поперечных линий</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

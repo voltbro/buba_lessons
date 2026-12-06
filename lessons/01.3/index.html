@@ -1,0 +1,91 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.3 — Управление двигателями</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.2/index.html">← 01.2</a><a href="../01.4/index.html">01.4 →</a></nav><h1>Урок 01.3. Управление двигателями</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Начнём с самого полезного интерфейса мобильного робота: команды каждому колесу. На этом этапе не пытаемся обеспечить точное движение, а убеждаемся, что знаки команд, подключение и остановка соответствуют нашим ожиданиям.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Понадобятся собранный БУБА, штатное питание и устойчивая подставка. В ревизии 5.2.1G двигатель X1 управляется GP10/11, X2 — GP14/15. Договоримся считать X1 левым колесом, X2 правым, если ваша сборка отличается — измените назначение. Драйвер DRV8870 принимает два логических сигнала. В таблице речь об электрическом направлении, а не о направлении робота.</p>
+<table>
+<thead>
+<tr>
+  <th>IN1</th>
+  <th>IN2</th>
+  <th>Режим</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>0</td>
+  <td>0</td>
+  <td>Выбег, затем сон драйвера</td>
+</tr>
+<tr>
+  <td>1</td>
+  <td>0</td>
+  <td>Вращение в одном направлении</td>
+</tr>
+<tr>
+  <td>0</td>
+  <td>1</td>
+  <td>Вращение в противоположном направлении</td>
+</tr>
+<tr>
+  <td>1</td>
+  <td>1</td>
+  <td>Электрическое торможение</td>
+</tr>
+</tbody>
+</table>
+<p>ШИМ позволяет менять долю времени подачи напряжения. В примере используем чередование движения и выбега: один вход остаётся низким, второй получает ШИМ. Это простой, не единственный режим. Задаём диапазон 0–255 и частоту 20 кГц средствами Arduino-Pico. Команда <code>drive(l,r)</code> принимает знаковые величины от −255 до +255. Значение 100 означает заполнение около 39%, а не 100 об/мин. Из-за трения при малом заполнении двигатель может не тронуться.</p>
+<p>Отключите питание перед проверкой разъёмов. Вывесьте колёса, проверьте каждый мотор по отдельности. Нулевую команду не следует считать мгновенным торможением. Для смены направления в первом тесте оставляем паузу с нулевой командой. Не удерживайте заклинивший мотор под напряжением.</p>
+<p><img src="assets/principle.svg" alt="ШИМ: два разных заполнения" /></p>
+<p>Пример автономный: в папке скетча находится один <code>.ino</code>. В начале файла оставлены пробные знаки приводов. Для первого теста установите <code>CONFIRMED=true</code> только после проверки подключения и установки робота на устойчивую подставку с вывешенными колёсами. Старт — после нажатия и отпускания SB1 (GP12); до старта моторы выключены. По результату теста уточните знаки. По завершении моторы отключаются. Это остановка выбегом: держите выключатель питания доступным.</p>
+<h2>2. Пример программы</h2>
+<h3>Проверка направления каждого колеса</h3>
+<p><a href="code/motor_test/motor_test.ino">Скачать скетч <code>motor_test.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">// Учебная привязка X1 = левый, X2 = правый. Проверьте на подставке.
+const int L1=10, L2=11, R1=14, R2=15;
+const int MOTOR_L_SIGN=1, MOTOR_R_SIGN=-1; // заменить по тесту 01.3
+const bool CONFIRMED=false; // true только после проверки знаков и монтажа
+void motor(int a,int b,int u) {
+  u=constrain(u,-255,255);
+  if(u&gt;=0){analogWrite(b,0);analogWrite(a,u);}
+  else {analogWrite(a,0);analogWrite(b,-u);}
+}
+void drive(int l,int r){motor(L1,L2,l*MOTOR_L_SIGN);motor(R1,R2,r*MOTOR_R_SIGN);}
+void stopDrive(){drive(0,0);} // выбег, не мгновенная остановка
+void initDrive(){
+  const int pins[]={L1,L2,R1,R2}; for(int p: pins){pinMode(p,OUTPUT);digitalWrite(p,LOW);}
+  analogWriteRange(255); analogWriteFreq(20000);
+  stopDrive();
+}
+const int START_PIN=12;
+void waitStart(){
+  pinMode(START_PIN,INPUT_PULLDOWN);
+  while(digitalRead(START_PIN))delay(10);
+  while(!digitalRead(START_PIN))delay(10);
+  delay(35);
+  while(digitalRead(START_PIN))delay(10);
+  delay(100);
+}
+void setup(){
+  Serial.begin(115200);initDrive();
+  if(!CONFIRMED){Serial.println(&quot;Check configuration first&quot;);return;} waitStart();
+  drive(90,0);delay(700);stopDrive();delay(800);
+  drive(-90,0);delay(700);stopDrive();delay(800);
+  drive(0,90);delay(700);stopDrive();delay(800);
+  drive(0,-90);delay(700);stopDrive();
+}
+void loop(){delay(100);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>После загрузки программа ничего не делает, пока не разрешён тест. Установите <code>CONFIRMED=true</code> после проверки проводки и подставки. Нажмите SB1. Проверьте четыре движения: левое вперёд и назад, правое вперёд и назад. Если направление не соответствует принятому положительному, измените знак соответствующего <code>MOTOR_*_SIGN</code> и повторите. Запишите знаки. Если колесо не вращается, не повышайте ШИМ бесконечно: проверьте питание, соединение и свободу механики. Затем опустите робота только при выключенном питании.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>На подставке определите минимальную команду, при которой каждое колесо уверенно начинает вращаться. Повторите при движении назад. Составьте таблицу для четырёх случаев. Не переносите результаты холостого хода без проверки на поле.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/tools/interconnection-board/5.2.1G/">Карта платы 5.2.1G</a>.</li>
+<li><a href="https://www.ti.com/product/DRV8870">TI DRV8870</a>.</li>
+<li><a href="https://arduino-pico.readthedocs.io/en/latest/analog.html">Arduino-Pico: аналоговые входы и ШИМ</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

@@ -1,0 +1,73 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.1 — Следование по линии с одним датчиком</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../02.7/index.html">← 02.7</a><a href="../03.2/index.html">03.2 →</a></nav><h1>Урок 03.1. Следование по линии с одним датчиком</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Одним аналоговым датчиком можно вести робота вдоль границы чёрной полосы. Это простой и полезный алгоритм: он позволяет увидеть, как измерение положения превращается в поправку к движению.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>Используем правый край чёрной линии на белом поле и один датчик GP26, установленный перед осью колёс. Выставьте робота так, чтобы датчик находился над правой границей полосы, и убедитесь, что нормализованное затемнение близко к 0,5. Значение q=0 соответствует белому, q=1 — чёрному (см. 01.6). Если датчик уходит вправо на белое, требуется левый поворот: правое колесо ускоряется относительно левого. Если датчик уходит в чёрную область, требуется правый поворот. Для движения вдоль левой границы знак закона следует поменять.</p>
+<p>Введём ошибку e=0,5−q и поправку c=Kp·e. Команды <code>uL=base−c</code>, <code>uR=base+c</code>. Сначала выбираем небольшую скорость и Kp, при котором робот не теряет границу на прямой. При больших коэффициентах могут возникнуть колебания. Если потребуется, добавьте D-составляющую с учётом фактического периода и шума, но сначала получите работоспособный P-регулятор.</p>
+<p>При одном датчике полное отсутствие контраста не сообщает, с какой стороны находится линия. В первом примере не делаем сложный поиск, а выключаем моторы при длительном насыщении q или по истечении времени. На перекрёстках этот критерий может сработать ошибочно, поэтому упражнение проводится на простой линии без пересечений.</p>
+<p><img src="assets/principle.svg" alt="Один датчик следует по правому краю линии" /></p>
+<p>Пример автономный: в папке скетча находится один <code>.ino</code>. В начале файла оставлены учебные знаки приводов и, где необходимо, геометрические параметры. Сначала выполните проверки 01.3 и 01.4, затем внесите свои значения и только после этого установите <code>CONFIRMED=true</code>. Старт — после нажатия и отпускания SB1 (GP12); до старта моторы выключены. По завершении или тайм-ауту они отключаются. Это остановка выбегом: оставьте запас свободного пространства и держите выключатель доступным.</p>
+<h2>2. Пример программы</h2>
+<h3>P-регулятор по одному датчику</h3>
+<p><a href="code/line_one/line_one.ino">Скачать скетч <code>line_one.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">// Учебная привязка X1 = левый, X2 = правый. Проверьте на подставке.
+const int L1=10, L2=11, R1=14, R2=15;
+const int MOTOR_L_SIGN=1, MOTOR_R_SIGN=-1; // заменить по тесту 01.3
+const bool CONFIRMED=false; // true только после проверки знаков и монтажа
+void motor(int a,int b,int u) {
+  u=constrain(u,-255,255);
+  if(u&gt;=0){analogWrite(b,0);analogWrite(a,u);}
+  else {analogWrite(a,0);analogWrite(b,-u);}
+}
+void drive(int l,int r){motor(L1,L2,l*MOTOR_L_SIGN);motor(R1,R2,r*MOTOR_R_SIGN);}
+void stopDrive(){drive(0,0);} // выбег, не мгновенная остановка
+void initDrive(){
+  const int pins[]={L1,L2,R1,R2}; for(int p: pins){pinMode(p,OUTPUT);digitalWrite(p,LOW);}
+  analogWriteRange(255); analogWriteFreq(20000);
+  stopDrive();
+}
+const int START_PIN=12;
+void waitStart(){
+  pinMode(START_PIN,INPUT_PULLDOWN);
+  while(digitalRead(START_PIN))delay(10);
+  while(!digitalRead(START_PIN))delay(10);
+  delay(35);
+  while(digitalRead(START_PIN))delay(10);
+  delay(100);
+}
+const int LINE_L=26, LINE_R=27;
+// Калибровка датчиков: внесите средние белого и чёрного из 01.6.
+const int WL=800, BL=3200, WR=800, BR=3200;
+float darkness(int raw,int white,int black){
+  if(abs(black-white)&lt;100)return 0; // непригодная калибровка
+  return constrain(float(raw-white)/(black-white),0.0f,1.0f);
+}
+float leftDark(){return darkness(analogRead(LINE_L),WL,BL);}
+float rightDark(){return darkness(analogRead(LINE_R),WR,BR);}
+bool lineCalOK(){return abs(BL-WL)&gt;=100 &amp;&amp; abs(BR-WR)&gt;=100;}
+void setup(){
+  Serial.begin(115200);initDrive();
+  analogReadResolution(12);if(abs(BL-WL)&lt;100)return;if(!CONFIRMED){Serial.println(&quot;Check configuration first&quot;);return;} waitStart();
+  const int BASE=80;const float KP=100;
+  unsigned long t0=millis(),lastEdge=t0;
+  while(millis()-t0&lt;5000){float q=leftDark();unsigned long now=millis();
+    if(q&gt;0.08f&amp;&amp;q&lt;0.92f)lastEdge=now;
+    if(now-lastEdge&gt;400)break;
+    int c=constrain(int(KP*(0.5f-q)),-BASE,BASE);
+    drive(BASE-c,BASE+c);delay(10);
+  }stopDrive();
+}
+
+void loop(){delay(100);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>После калибровки подставьте WL/BL, подтвердите знаки привода. Вручную сместите робота вправо: при вывешенных колёсах убедитесь, что правое получает большую команду. Проверьте противоположное смещение. На поле выполните короткие заезды на прямой и плавной дуге. Если робот всё время резко пересекает полосу, уменьшите Kp или скорость, проверьте высоту и вынос датчика.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Сравните движение на правом и левом крае, изменив знак коррекции. Подберите две пары base/Kp: для прямого участка и кривой. Объясните, почему одинаковые параметры не всегда оптимальны.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/uchastnikam/metodika/code/">ЦПМК: примеры движения по линии</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>

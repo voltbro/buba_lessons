@@ -1,0 +1,40 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.11 — Работа с кнопками и светодиодной индикацией</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
+</style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.10/index.html">← 01.10</a><a href="../01.12/index.html">01.12 →</a></nav><h1>Урок 01.11. Работа с кнопками и светодиодной индикацией</h1>
+<p>ВсОШ по робототехнике, сезон 2026/27.</p>
+<p>Программа робота часто должна ждать команду проверяющего, показать начало задания и сообщить о результате. Сделаем управление кнопками устойчивым к дребезгу и отделим его от действий робота.</p>
+<h2>1. Что потребуется и как это работает</h2>
+<p>SB1 и SB2 по карте 5.2.1G подключены к GP12 и GP13 и активны высоким уровнем. SB3 — аппаратный сброс. Сначала работаем со встроенным светодиодом Pico (<code>LED_BUILTIN</code>), он не требует дополнительных библиотек и подтверждает выполнение кода. Это не замена требованиям к цветовой индикации конкретного задания.</p>
+<p>Механическая кнопка при изменении состояния может несколько раз замыкаться и размыкаться. Запоминаем последнее сырое значение и момент его изменения. Новое стабильное состояние принимаем, только если оно сохраняется 30 мс. Реакция происходит на переход в нажатое состояние, поэтому удержание не запускает действие повторно. В начале программа ждёт отпускания кнопки, если она была зажата при включении.</p>
+<p>На БУБА есть адресная цепочка SK6812/совместимая на GP22. Для неё нужен специальный протокол, обычный <code>digitalWrite</code> не задаёт цвет. В дополнительном скетче используем распространённую библиотеку <code>Adafruit NeoPixel</code>, которую дома можно установить через Library Manager (поиск «Adafruit NeoPixel»). Она не входит в гарантированный перечень Servo/Wire/SPI, поэтому использовать на туре её можно только при наличии и разрешении организаторов. Число пикселей и порядок каналов RGB/GRB/RGBW проверьте по своему модулю. Используйте штатное питание и согласование платы; не подключайте 5-вольтовую ленту напрямую к Pico без проверки.</p>
+<p><img src="assets/principle.svg" alt="Дребезг и стабильное состояние" /></p>
+<h2>2. Пример программы</h2>
+<h3>Две кнопки и встроенная индикация</h3>
+<p><a href="code/button_led/button_led.ino">Скачать скетч <code>button_led.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">struct Button {int pin;bool raw,stable;unsigned long since;
+  void begin(int p){pin=p;pinMode(pin,INPUT_PULLDOWN);raw=stable=digitalRead(pin);since=millis();}
+  bool pressed(){bool x=digitalRead(pin);unsigned long t=millis();
+    if(x!=raw){raw=x;since=t;}if(raw!=stable&amp;&amp;t-since&gt;=30){stable=raw;return stable;}return false;}
+};
+Button b1,b2;bool on=false;
+void setup(){pinMode(LED_BUILTIN,OUTPUT);digitalWrite(LED_BUILTIN,LOW);b1.begin(12);b2.begin(13);}
+void loop(){if(b1.pressed())on=!on;if(b2.pressed())on=false;digitalWrite(LED_BUILTIN,on);delay(2);}
+</code></pre>
+<h3>Дополнительный домашний пример: адресный LED</h3>
+<p><a href="code/pixel_optional/pixel_optional.ino">Скачать скетч <code>pixel_optional.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
+<pre><code class="language-cpp">#include &lt;Adafruit_NeoPixel.h&gt;
+const bool CONFIRMED=false;
+Adafruit_NeoPixel pixels(1,22,NEO_GRB+NEO_KHZ800); // проверить формат; тест одного пикселя
+void setup(){if(!CONFIRMED)return;pixels.begin();pixels.setBrightness(24);pixels.clear();pixels.show();}
+void loop(){if(!CONFIRMED){delay(100);return;}pixels.setPixelColor(0,pixels.Color(0,255,0));pixels.show();delay(500);pixels.clear();pixels.show();delay(500);}
+</code></pre>
+<h2>3. Проверка результата</h2>
+<p>Нажмите SB1 несколько раз, затем удерживайте её. Встроенный LED переключается ровно один раз за нажатие. SB2 гасит светодиод. Для адресной цепочки сначала подтвердите тип модуля и библиотеку; скетч включает только один пиксель с небольшой яркостью. Если цвет неверный, проверьте порядок каналов. Если не работает, проверьте питание и направление DIN, не повышайте напряжение GPIO.</p>
+<h2>4. Самостоятельная работа</h2>
+<p>Добавьте состояние «выполняется», в котором повторное нажатие SB1 ничего не делает, и сигнал завершения. Примените неблокирующее ожидание по millis(). Для олимпиадного применения сверяйте цвет, продолжительность и момент индикации с заданием.</p>
+<h2>Источники</h2>
+<ul>
+<li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
+<li><a href="https://robot.mipt.ru/tools/interconnection-board/5.2.1G/">Карта платы</a>.</li>
+<li><a href="https://learn.adafruit.com/adafruit-neopixel-uberguide/arduino-library-use">Adafruit NeoPixel: справочник</a>.</li>
+</ul>
+<footer>БУБА · учебные материалы · Markdown — основной исходник.</footer></main></body></html>
