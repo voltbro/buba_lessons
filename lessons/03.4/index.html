@@ -1,71 +1,215 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.4 — Обнаружение препятствий и объектов</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../03.3/index.html">← 03.3</a><a href="../03.5/index.html">03.5 →</a></nav><h1>Урок 03.4. Обнаружение препятствий и объектов</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Сейчас не требуется определить точную форму предмета. Нужен надёжный ответ на вопрос: есть ли перед роботом объект на интересующей нас дистанции? Это позволяет остановиться или перейти к следующему действию.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Установите HC-SR04 горизонтально в передней части, подключив по 01.8. Зададим две границы: препятствие ближе 25 см, свободная измеренная зона дальше 30 см. Различие между ними образует гистерезис. Для решения используем два последовательных измерения в области препятствия; недостоверное измерение −1 трактуем как неизвестность, а не свободное пространство. В демонстрации безопаснее остановиться при первом недостоверном показании.</p>
-<p>Время реакции включает задержку датчика, период опроса и динамику остановки. Если движемся со скоростью 0,15 м/с и опрашиваем датчик примерно каждые 65–90 мс, за два измерения робот проедет порядка 2–3 см, затем ещё некоторое расстояние по инерции. При выборе порога прибавьте тормозной путь и запас расстояния; измерьте итоговую дистанцию остановки на поле. Низкий предмет может находиться ниже акустического луча, поэтому расположение датчика должно соответствовать цели.</p>
-<p>Пример рассчитан на свободный участок с достаточно крупной стенкой в поле зрения датчика на старте (иначе робот безопасно не начнёт движение). В более сложном задании лучше сначала выполнить сканирование из фиксированной точки, а не ехать в неизвестность.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>Теперь измерение расстояния должно влиять на движение. Хотим подъехать к крупному предмету и остановиться с запасом. Случайное отсутствие эха нельзя принимать за свободный путь, а колебание вокруг одного порога не должно многократно включать и выключать моторы.</p>
+<p>Сначала используем простой участок с крупной стенкой перед роботом. Сложный поиск неизвестного предмета оставим на следующий уровень: здесь изучаем переход от измерения к решению «ехать/стоять».</p>
+<h2>2. Как будем решать</h2>
+<h3>Как выбрать условие остановки</h3>
+<p>HC-SR04 установлен горизонтально и подключён как в 01.8. Зададим ближний порог 25 см и порог возобновления 30 см. Разница нужна для гистерезиса: решение зависит не только от текущего числа, но и от того, видели ли уже препятствие.</p>
+<p>Первое измерение не дальше 25 см сразу выключает моторы и устанавливает <code>obstacleSeen</code>. Второе подряд подтверждает близкую цель и завершает опыт. Подтверждение не откладывает первую остановку. Если после первого показания пришло 27 см, решение «стоять» сохраняется; чтобы снова поехать, нужно измерить не менее 30 см.</p>
+<p>Так колебания 24,9↔25,1 не вызывают непрерывные повторные старты. Если измерение недостоверно, сразу выходим к остановке. На старте без достоверной крупной цели робот может вообще не начать движение — это предусмотренная политика этого опыта.</p>
+<h3>Почему порог не равен конечному зазору</h3>
+<p>Датчик опрашивается с паузой 65 мс и временем ожидания Echo. Моторы и корпус тоже реагируют не мгновенно. При скорости 0,15 м/с за 0,08 с робот проходит 1,2 см, затем ещё катится выбегом. Поэтому порог выбирается с учётом времени реакции, геометрии корпуса и инерционного пути.</p>
+<p>Расстояние измеряется от датчика, а не от самой выступающей части робота. Низкий предмет может находиться ниже звукового луча. Прежде чем менять 25 на 5, нужно проверить, видит ли установленный датчик нужную цель и какой реальный запас остаётся после остановки.</p>
 <p><img src="assets/principle.svg" alt="Измерение дистанции до объекта" /></p>
-<p>Пример автономный: в папке скетча находится один <code>.ino</code>. В начале файла оставлены учебные знаки приводов и, где необходимо, геометрические параметры. Сначала выполните проверки 01.3 и 01.4, затем внесите свои значения и только после этого установите <code>CONFIRMED=true</code>. Старт — после нажатия и отпускания SB1 (GP12); до старта моторы выключены. По завершении или тайм-ауту они отключаются. Это остановка выбегом: оставьте запас свободного пространства и держите выключатель доступным.</p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Медленный подъезд с контролем дистанции</h3>
 <p><a href="code/approach_object/approach_object.ino">Скачать скетч <code>approach_object.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">// Учебная привязка X1 = левый, X2 = правый. Проверьте на подставке.
-const int L1=10, L2=11, R1=14, R2=15;
-const int MOTOR_L_SIGN=1, MOTOR_R_SIGN=-1; // заменить по тесту 01.3
-const bool CONFIRMED=false; // true только после проверки знаков и монтажа
-void motor(int a,int b,int u) {
-  u=constrain(u,-255,255);
-  if(u&gt;=0){analogWrite(b,0);analogWrite(a,u);}
-  else {analogWrite(a,0);analogWrite(b,-u);}
-}
-void drive(int l,int r){motor(L1,L2,l*MOTOR_L_SIGN);motor(R1,R2,r*MOTOR_R_SIGN);}
-void stopDrive(){drive(0,0);} // выбег, не мгновенная остановка
-void initDrive(){
-  const int pins[]={L1,L2,R1,R2}; for(int p: pins){pinMode(p,OUTPUT);digitalWrite(p,LOW);}
-  analogWriteRange(255); analogWriteFreq(20000);
-  stopDrive();
-}
-const int START_PIN=12;
-void waitStart(){
-  pinMode(START_PIN,INPUT_PULLDOWN);
-  while(digitalRead(START_PIN))delay(10);
-  while(!digitalRead(START_PIN))delay(10);
-  delay(35);
-  while(digitalRead(START_PIN))delay(10);
-  delay(100);
-}
-const int TRIG=8,ECHO=9; // согласование 5 В обязательно (01.2)
-void initUS(){pinMode(TRIG,OUTPUT);digitalWrite(TRIG,LOW);pinMode(ECHO,INPUT);}
-float distanceCM(){
-  digitalWrite(TRIG,LOW);delayMicroseconds(3);
-  digitalWrite(TRIG,HIGH);delayMicroseconds(10);digitalWrite(TRIG,LOW);
-  unsigned long t=pulseIn(ECHO,HIGH,25000);
-  if(t==0)return -1;
-  float d=t*0.0343f/2;
-  return (d&gt;=2 &amp;&amp; d&lt;=400)?d:-1;
-}
-void setup(){
-  Serial.begin(115200);initDrive();
-  initUS();if(!CONFIRMED){Serial.println(&quot;Check configuration first&quot;);return;} waitStart();
-  unsigned long t0=millis();int nearCount=0;bool latched=false;
-  while(millis()-t0&lt;4500){float d=distanceCM();Serial.println(d,1);
-    if(d&lt;0)break;
-    if(d&lt;=25){latched=true;nearCount++;stopDrive();if(nearCount&gt;=2)break;}
-    else if(d&gt;=30){latched=false;nearCount=0;}
-    else nearCount=0;
-    if(latched)stopDrive();else drive(70,70);
-    delay(65);
-  }stopDrive();
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: решать ехать/стоять по достоверному расстоянию и памяти близкого препятствия.
+// Плата 5.2.1G: X1 — левый мотор, X2 — правый, через драйверы DRV8870.
+// Сначала проверьте направления на подставке по уроку 01.3.
+// «Прямое» относится к входам драйвера; движение робота вперёд задают знаки ниже.
+const int LEFT_IN1 = 10;  // GP10: HIGH/ШИМ включает левый мотор в прямом направлении; LEFT_IN2 = LOW.
+const int LEFT_IN2 = 11;  // GP11: HIGH/ШИМ включает левый мотор в обратном направлении; LEFT_IN1 = LOW.
+const int RIGHT_IN1 = 14;  // GP14: HIGH/ШИМ включает правый мотор в прямом направлении; RIGHT_IN2 = LOW.
+const int RIGHT_IN2 = 15;  // GP15: HIGH/ШИМ включает правый мотор в обратном направлении; RIGHT_IN1 = LOW.
+const int MOTOR_LEFT_SIGN = 1;    // 1: вперёд через IN1; -1: через IN2.
+const int MOTOR_RIGHT_SIGN = -1;  // Замените по результату 01.3.
+const int PWM_MAX = 255;  // Диапазон по умолчанию; здесь ограничиваем команды.
+const int PWM_HZ = 20000;         // Частота ШИМ, Гц.
+
+// Знак команды задаёт направление, модуль — заполнение ШИМ, не скорость.
+void setMotor(int input1, int input2, int command) {
+  // input1/input2 — два входа одного драйвера, command — знаковая команда.
+  // Ограничиваем модуль: команда 300 не должна означать заполнение выше 100%.
+  command = constrain(command, -PWM_MAX, PWM_MAX);
+  if (command &gt;= 0) {
+    // Сначала выключаем противоположный вход, затем задаём нужное заполнение.
+    analogWrite(input2, 0);
+    analogWrite(input1, command);
+  } else {
+    analogWrite(input1, 0);
+    analogWrite(input2, -command);
+  }
 }
 
-void loop(){delay(100);}
+// Положительные команды — движение колёс вперёд после настройки знаков.
+void setMotors(int leftCommand, int rightCommand) {
+  // Знаки связывают электрическое направление со словом «вперёд» для робота.
+  // Например, при знаке -1 команда +100 становится -100: ШИМ идёт на IN2.
+  setMotor(LEFT_IN1, LEFT_IN2, leftCommand * MOTOR_LEFT_SIGN);
+  setMotor(RIGHT_IN1, RIGHT_IN2, rightCommand * MOTOR_RIGHT_SIGN);
+}
+
+void stopMotors() {
+  // Нулевой ШИМ на всех четырёх входах: оба двигателя выключены, выбег.
+  analogWrite(LEFT_IN1, 0);
+  analogWrite(LEFT_IN2, 0);
+  analogWrite(RIGHT_IN1, 0);
+  analogWrite(RIGHT_IN2, 0);
+}
+
+void beginMotors() {
+  pinMode(LEFT_IN1, OUTPUT);
+  pinMode(LEFT_IN2, OUTPUT);
+  pinMode(RIGHT_IN1, OUTPUT);
+  pinMode(RIGHT_IN2, OUTPUT);
+  digitalWrite(LEFT_IN1, LOW);
+  digitalWrite(LEFT_IN2, LOW);
+  digitalWrite(RIGHT_IN1, LOW);
+  digitalWrite(RIGHT_IN2, LOW);
+  // По умолчанию ШИМ 1 кГц; здесь меняем частоту на выбранные 20 кГц.
+  analogWriteFreq(PWM_HZ);
+}
+
+// SW1/SB1 — пуск, SW2/SB2 — остановка. Нажатая кнопка даёт HIGH.
+const int START_BUTTON = 12;  // GP12: нажмите SW1/SB1, чтобы начать опыт.
+const int STOP_BUTTON = 13;   // GP13: нажмите SW2/SB2, чтобы прекратить опыт.
+
+bool stopRequested() {
+  return digitalRead(STOP_BUTTON) == HIGH;
+}
+
+// Пауза с опросом SW2. false означает, что опыт нужно прекратить.
+bool pauseMs(unsigned long durationMs) {
+  // Запоминаем начало; затем считаем прошедшее время, а не число проходов.
+  // Здесь только ожидание с проверкой кнопки; вызывающий код выключает моторы.
+  unsigned long startedMs = millis();
+  while (millis() - startedMs &lt; durationMs) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(5);
+  }
+  return true;
+}
+
+// Начинаем сразу после нажатия SW1; SW2 может отменить запуск.
+bool waitForStart() {
+  pinMode(START_BUTTON, INPUT);  // Внешние цепи кнопок уже есть на плате.
+  pinMode(STOP_BUTTON, INPUT);
+  Serial.println(&quot;SW1: start; SW2: stop&quot;);
+  while (digitalRead(START_BUTTON) == LOW) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(10);
+  }
+  return !stopRequested();  // При одновременном нажатии приоритет у SW2.
+}
+
+// HC-SR04: +5 В от X20, общий GND. XS2 замкнута, XS1 разомкнута.
+// Echo идёт через делитель платы: нельзя подавать 5 В прямо на GPIO Pico.
+const int TRIGGER = 8;                        // GP8 / X15.5: выход запуска датчика.
+const int ECHO = 9;                           // GP9 / X15.6: вход импульса Echo после делителя.
+const unsigned long ECHO_TIMEOUT_US = 25000;  // Предельное ожидание, мкс.
+
+void beginUltrasonic() {
+  pinMode(TRIGGER, OUTPUT);
+  digitalWrite(TRIGGER, LOW);
+  pinMode(ECHO, INPUT);
+}
+
+float distanceCm() {
+  digitalWrite(TRIGGER, LOW);
+  delayMicroseconds(3);
+  digitalWrite(TRIGGER, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIGGER, LOW);
+
+  unsigned long durationUs = pulseIn(ECHO, HIGH, ECHO_TIMEOUT_US);
+  if (durationUs == 0) {
+    return -1;  // Тайм-аут: расстояние неизвестно, а не равно нулю.
+  }
+  // 0.0343 см/мкс — скорость звука; путь до цели и обратно делим на 2.
+  float distance = durationUs * 0.0343f / 2;
+  if (distance &lt; 2 || distance &gt; 400) {
+    return -1;  // За пределами принятого рабочего диапазона датчика.
+  }
+  return distance;
+}
+
+const int BASE_COMMAND = 70;  // ШИМ, не скорость в м/с.
+const float STOP_DISTANCE_CM = 25;
+const float CLEAR_DISTANCE_CM = 30;  // Разные пороги создают гистерезис.
+const int REQUIRED_NEAR = 2;
+const unsigned long RUN_MS = 4500;
+
+void setup() {
+  Serial.begin(115200);
+  beginMotors();
+  beginUltrasonic();
+  if (!waitForStart()) {
+    return;
+  }
+  unsigned long startedMs = millis();
+  int nearSamples = 0;
+  bool obstacleSeen = false;
+
+  while (millis() - startedMs &lt; RUN_MS &amp;&amp; !stopRequested()) {
+    float distance = distanceCm();
+    if (distance &lt; 0) {
+      break;  // Нет достоверного эха: не считаем путь свободным.
+    }
+    if (distance &lt;= STOP_DISTANCE_CM) {
+      obstacleSeen = true;
+      nearSamples++;
+      stopMotors();  // Реагируем уже на первое близкое измерение.
+      if (nearSamples &gt;= REQUIRED_NEAR) {
+        break;
+      }
+    } else if (distance &gt;= CLEAR_DISTANCE_CM) {
+      // Сброс памяти только у дальнего порога: колебания около 25 см не перезапускают моторы.
+      obstacleSeen = false;
+      nearSamples = 0;
+    } else {
+      nearSamples = 0;
+    }
+
+    if (obstacleSeen) {
+      stopMotors();
+    } else {
+      setMotors(BASE_COMMAND, BASE_COMMAND);
+    }
+    if (!pauseMs(65)) {
+      break;
+    }
+  }
+  stopMotors();
+  Serial.println(&quot;Stopped&quot;);
+}
+
+void loop() {
+  // Опыт выполняется один раз в setup(). Для повторения перезапустите плату.
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>Поставьте препятствие в 50–70 см от датчика. Проверьте, что дистанция уменьшается при приближении и робот останавливается с запасом. Повторите с узким предметом, наклонной поверхностью и мягким материалом. Если датчик возвращает −1, робот должен прекратить движение. Проверьте реальное расстояние от корпуса до препятствия, а не только число в Serial Monitor.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Перенесите функцию обнаружения на боковой датчик и измерьте, в каких точках маршрута он видит предмет. Сравните с ИК-дальномером 01.7. Выберите датчик исходя из геометрии, а не только номинального диапазона.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p>В <code>setup()</code> настраиваем моторы и дальномер и ждём SW1. В цикле сначала вызывается <code>distanceCm()</code>. Проверка отрицательного результата стоит до команд движения: нет достоверной оценки — нет основания продолжать поездку.</p>
+<p><code>nearSamples</code> считает близкие последовательные наблюдения, <code>obstacleSeen</code> хранит принятое решение. Это разные переменные. При 27 см счётчик подтверждений сбрасывается, но память близкого объекта сохраняется до 30 см.</p>
+<p>В конце итерации выбираем либо <code>stopMotors()</code>, либо две небольшие команды 70. <code>pauseMs(65)</code> проверяет SW2 во время ожидания. Сам <code>pulseIn()</code> может занять до 25 мс: обработка кнопки в основном коде не происходит внутри него.</p>
+<p>При SW2, недостоверном Echo, подтверждённой цели или общем пределе 4,5 с цикл заканчивается и явно отключает оба мотора. Печать <code>Stopped</code> подтверждает завершение программы, а фактическую дистанцию проверяем линейкой.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Проверьте питание, делитель Echo и работу дальномера отдельно. Поставьте крупную цель в 50–70 см от датчика на свободном участке.</li>
+<li>После SW1 измерьте конечный зазор от корпуса до препятствия. Повторите пять раз при одинаковом старте.</li>
+<li>Измените наклон и материал цели, затем попробуйте узкий предмет. Недостоверные показания должны приводить к остановке, а не к ускорению.</li>
+<li>Отдельно проверьте SW2 и предел времени. При недостаточном запасе уменьшайте команду и исследуйте реакцию, а не только уменьшайте порог.</li>
+</ol>
+<p>Не переносите опыт с большой стенкой на низкую стойку без новой проверки зоны чувствительности.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Предложите порядок обнаружения предмета боковым датчиком во время движения. Какие положения на маршруте он наблюдает, когда нужно останавливаться для повторного измерения и что делать при серии пропусков? Сравните с Sharp на той же геометрии.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

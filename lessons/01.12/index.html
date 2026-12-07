@@ -1,43 +1,185 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.12 — Работа с дисплеем по I2C</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.11/index.html">← 01.11</a><a href="../02.1/index.html">02.1 →</a></nav><h1>Урок 01.12. Работа с дисплеем по I2C</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Дисплей полезен там, где Serial Monitor недоступен: на поле можно показать номер зоны, число объектов или диагностический результат. Начнём с обнаружения устройства на шине и выведем число без необходимости устанавливать стороннюю графическую библиотеку.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Подключите OLED SSD1306 к A3 согласно 01.2: SDA — GP4, SCL — GP5. Проверьте VCC/GND и напряжение подтяжек. На I2C два сигнала, каждому ведомому устройству назначен адрес. Для SSD1306 часто встречается 0x3C, иногда 0x3D. В Arduino-Pico явно задаём выводы <code>Wire.setSDA(4)</code> и <code>Wire.setSCL(5)</code> перед <code>Wire.begin()</code>. Первый скетч проверяет ответы адресов 0x08–0x77 на 100 кГц.</p>
-<p>Второй пример для распространённого SSD1306 128×64 с I2C и встроенным преобразователем питания. У другой геометрии, например 128×32, параметры инициализации другие. Передаём команды с управляющим байтом 0x00, данные — с 0x40. Экран состоит из восьми страниц по 8 вертикальных пикселей; для простого числа достаточно массива столбцов цифр 5×7. Это учебная реализация только для цифр, не полноценная библиотека графики. Буфер инициализации и порции данных небольшие, чтобы не зависеть от большого буфера Wire.</p>
-<p>Если в домашней среде нужна графика, можно отдельно установить Adafruit SSD1306 и Adafruit GFX через Library Manager либо изучить пример ЦПМК. На туре наличие этих библиотек заранее не предполагаем. Наш минимальный вариант использует только регламентную <code>Wire.h</code>.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>На поле монитор компьютера может быть недоступен. Роботу нужен собственный вывод: номер зоны, число меток или результат обследования. В этом уроке сначала выясним, отвечает ли дисплей по I2C, затем выведем меняющееся число.</p>
+<p>Пустой экран сам по себе не объясняет причину. Возможны неверный адрес, питание, перепутанные SDA/SCL, другой контроллер или неправильная инициализация. Поэтому не начинаем с большой программы движения: разделим проверку связи и формирование изображения.</p>
+<p>Используем SSD1306 128×64 на месте A3, SDA GP4, SCL GP5, питание 3,3 В и общую землю. Подтяжки шины должны соответствовать логике Pico. Вариант 128×32 требует других настроек, даже если его адрес совпал.</p>
+<h2>2. Как будем решать</h2>
+<h3>Сначала находим адрес</h3>
+<p>I2C — общая шина из линии данных SDA и тактовой SCL. Несколько устройств могут находиться на одной шине, а контроллер обращается к нужному по адресу. Для таких SSD1306 часто встречается 0x3C, иногда 0x3D. Запись <code>0x</code> означает шестнадцатеричное число, а не часть имени устройства.</p>
+<p>Сканер перебирает обычные адреса 0x08–0x77 и проверяет ответ. Ответ показывает, что на адресе есть устройство, но не доказывает правильную модель дисплея или исправность каждого пикселя. Стандартную частоту Wire 100 кГц отдельно не настраиваем. Выводы задаём до <code>Wire.begin()</code>.</p>
+<h3>Как число становится изображением</h3>
+<p>Экран 128×64 состоит из восьми горизонтальных страниц по восемь пикселей в высоту. В страничном режиме один байт описывает вертикальный столбец из восьми точек: единица включает пиксель, ноль оставляет выключенным.</p>
+<p>Для каждой цифры храним пять таких столбцов в <code>DIGITS</code>, а шестой делаем пустым как промежуток. Выбор строки массива определяет цифру; последовательная передача столбцов рисует её на экране. Это минимальный шрифт для цифр, не полноценная графическая библиотека.</p>
+<p>Контроллеру нужны команды и данные. Управляющий байт 0x00 обозначает команды настройки или выбора позиции, 0x40 — пиксельные данные. Сначала задаём режим SSD1306, затем очищаем память экрана и выводим число. Небольшие порции данных помещаются в буфер Wire.</p>
+<h3>Как выделить четыре цифры</h3>
+<p>Для числа 1234 деление на 1000 даёт 1, на 100 — 12, на 10 — 123. Операция остатка <code>% 10</code> оставляет последнюю цифру соответствующего результата: 1, 2, 3, 4. В коде делитель меняется 1000→100→10→1.</p>
+<p>Число заранее ограничено остатком <code>% 10000</code>, поэтому показываем четыре позиции с ведущими нулями. Например, 7 будет <code>0007</code>. Все четыре цифры перерисовываются каждый раз, чтобы от прежнего длинного значения не оставались старые столбцы.</p>
 <p><img src="assets/principle.svg" alt="Обмен с дисплеем" /></p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Поиск устройств на шине</h3>
 <p><a href="code/i2c_scan/i2c_scan.ino">Скачать скетч <code>i2c_scan.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">#include &lt;Wire.h&gt;
-void setup(){Serial.begin(115200);Wire.setSDA(4);Wire.setSCL(5);Wire.begin();Wire.setClock(100000);}
-void loop(){for(int a=8;a&lt;=0x77;a++){Wire.beginTransmission(a);if(Wire.endTransmission()==0){Serial.print(&quot;0x&quot;);Serial.println(a,HEX);}}Serial.println(&quot;---&quot;);delay(2000);}
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: проверить ответ устройства на адресе; это ещё не проверка изображения OLED.
+// OLED на штатном месте A3: SDA GP4, SCL GP5, питание 3.3 В.
+// Только штатная Wire.h. Подтяжки SDA/SCL должны идти к 3.3 В.
+#include &lt;Wire.h&gt;
+const int SDA_GPIO = 4;  // Данные I2C.
+const int SCL_GPIO = 5;  // Тактовый сигнал I2C.
+
+void setup() {
+  Serial.begin(115200);
+  Wire.setSDA(SDA_GPIO);  // Выводы задаём до Wire.begin().
+  Wire.setSCL(SCL_GPIO);
+  Wire.begin();
+}
+
+void loop() {
+  for (int address = 0x08; address &lt;= 0x77; address++) {
+    Wire.beginTransmission(address);
+    int status = Wire.endTransmission();
+    if (status == 0) {
+      Serial.print(&quot;Found I2C address: 0x&quot;);
+      Serial.println(address, HEX);
+    }
+  }
+  Serial.println(&quot;Scan finished&quot;);
+  delay(2000);
+}
 </code></pre>
 <h3>Минимальный вывод числа на SSD1306 128×64</h3>
 <p><a href="code/oled_digits/oled_digits.ino">Скачать скетч <code>oled_digits.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">#include &lt;Wire.h&gt;
-const uint8_t ADDR=0x3C;
-const uint8_t DIGIT[10][5]={{0x3E,0x51,0x49,0x45,0x3E},{0,0x42,0x7F,0x40,0},{0x42,0x61,0x51,0x49,0x46},{0x21,0x41,0x45,0x4B,0x31},{0x18,0x14,0x12,0x7F,0x10},{0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x30},{1,0x71,9,5,3},{0x36,0x49,0x49,0x49,0x36},{6,0x49,0x49,0x29,0x1E}};
-bool send(uint8_t kind,const uint8_t *p,int n){Wire.beginTransmission(ADDR);Wire.write(kind);for(int i=0;i&lt;n;i++)Wire.write(p[i]);return Wire.endTransmission()==0;}
-bool cmd(uint8_t c){return send(0,&amp;c,1);}
-void position(int page,int col){cmd(0xB0|page);cmd(col&amp;15);cmd(0x10|(col&gt;&gt;4));}
-void clearOLED(){uint8_t zero[16]={0};for(int page=0;page&lt;8;page++){position(page,0);for(int k=0;k&lt;8;k++)send(0x40,zero,16);}}
-bool ready=false;
-void setup(){Wire.setSDA(4);Wire.setSCL(5);Wire.begin();Wire.setClock(100000);delay(100);
-  const uint8_t init[]={0xAE,0xD5,0x80,0xA8,0x3F,0xD3,0,0x40,0x8D,0x14,0x20,0x02,0xA1,0xC8,0xDA,0x12,0x81,0x60,0xD9,0xF1,0xDB,0x40,0xA4,0xA6,0x2E,0xAF};
-  ready=send(0,init,sizeof(init));if(ready)clearOLED();}
-void number(unsigned n){n%=10000;position(2,20);unsigned div=1000;for(int i=0;i&lt;4;i++){uint8_t buf[6]={0};for(int j=0;j&lt;5;j++)buf[j]=DIGIT[n/div%10][j];send(0x40,buf,6);div/=10;}}
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: настроить SSD1306 и передать столбцы четырёх цифр без графической библиотеки.
+// SSD1306 128x64, штатное место A3: SDA GP4, SCL GP5, питание 3.3 В.
+// Только штатная Wire.h; здесь выводим цифры, без графической библиотеки.
+#include &lt;Wire.h&gt;
+const int SDA_GPIO = 4;
+const int SCL_GPIO = 5;
+const uint8_t OLED_ADDRESS = 0x3C;  // У некоторых модулей 0x3D; проверьте сканером.
+const int PAGE_COUNT = 8;           // Страница — полоса высотой 8 пикселей.
+const int SCREEN_WIDTH = 128;       // Ширина экрана в пикселях.
+
+// Каждая строка задаёт 5 столбцов цифры. Младший бит — верхний пиксель.
+const uint8_t DIGITS[10][5] = {
+    {0x3E, 0x51, 0x49, 0x45, 0x3E},  // 0
+    {0x00, 0x42, 0x7F, 0x40, 0x00},  // 1
+    {0x42, 0x61, 0x51, 0x49, 0x46},  // 2
+    {0x21, 0x41, 0x45, 0x4B, 0x31},  // 3
+    {0x18, 0x14, 0x12, 0x7F, 0x10},  // 4
+    {0x27, 0x45, 0x45, 0x45, 0x39},  // 5
+    {0x3C, 0x4A, 0x49, 0x49, 0x30},  // 6
+    {0x01, 0x71, 0x09, 0x05, 0x03},  // 7
+    {0x36, 0x49, 0x49, 0x49, 0x36},  // 8
+    {0x06, 0x49, 0x49, 0x29, 0x1E}   // 9
+};
+bool displayReady = false;
+unsigned int counter = 0;
+
+// control=0x00: команды; control=0x40: столбцы пикселей.
+bool sendBytes(uint8_t control, const uint8_t* bytes, int count) {
+  Wire.beginTransmission(OLED_ADDRESS);
+  Wire.write(control);
+  for (int index = 0; index &lt; count; index++) {
+    Wire.write(bytes[index]);
+  }
+  int status = Wire.endTransmission();
+  return status == 0;
+}
+
+void sendCommand(uint8_t command) {
+  sendBytes(0x00, &amp;command, 1);
+}
+
+void setCursor(int page, int column) {
+  sendCommand(0xB0 | page);           // Номер страницы.
+  sendCommand(column &amp; 0x0F);         // Младшие 4 бита номера столбца.
+  sendCommand(0x10 | (column &gt;&gt; 4));  // Старшие 4 бита номера столбца.
+}
+
+void clearDisplay() {
+  uint8_t emptyColumns[16] = {0};
+  for (int page = 0; page &lt; PAGE_COUNT; page++) {
+    setCursor(page, 0);
+    for (int column = 0; column &lt; SCREEN_WIDTH; column += 16) {
+      sendBytes(0x40, emptyColumns, 16);  // Порции помещаются в буфер Wire.
+    }
+  }
+}
+
+void showNumber(unsigned int number) {
+  number = number % 10000;  // На экране всегда четыре цифры: 0000..9999.
+  setCursor(2, 20);
+  unsigned int divisor = 1000;
+  for (int position = 0; position &lt; 4; position++) {
+    int digit = number / divisor % 10;
+    uint8_t columns[6] = {0};
+    for (int column = 0; column &lt; 5; column++) {
+      columns[column] = DIGITS[digit][column];
+    }
+    sendBytes(0x40, columns, 6);  // Шестой, пустой столбец разделяет цифры.
+    divisor = divisor / 10;
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  Wire.setSDA(SDA_GPIO);
+  Wire.setSCL(SCL_GPIO);
+  Wire.begin();
+  delay(100);
+
+  // Команды SSD1306: экран выключен во время настройки.
+  const uint8_t initCommands[] = {
+      0xAE,        // Выключить изображение.
+      0xD5, 0x80,  // Тактирование контроллера.
+      0xA8, 0x3F,  // 64 строки.
+      0xD3, 0x00,  // Нулевое смещение.
+      0x40,        // Первая строка изображения.
+      0x8D, 0x14,  // Включить преобразователь питания.
+      0x20, 0x02,  // Страничная адресация.
+      0xA1, 0xC8,  // Ориентация изображения.
+      0xDA, 0x12,  // Подключение строк для экрана 128x64.
+      0x81, 0x60,  // Контраст.
+      0xD9, 0xF1,  // Предзаряд.
+      0xDB, 0x40,  // Уровень VCOMH.
+      0xA4, 0xA6,  // Показать память экрана, без инверсии.
+      0x2E,        // Выключить прокрутку.
+      0xAF         // Включить изображение.
+  };
+  displayReady = sendBytes(0x00, initCommands, sizeof(initCommands));
+  if (!displayReady) {
+    Serial.println(&quot;SSD1306 not found: check address, power and SDA/SCL&quot;);
+    return;
+  }
+  clearDisplay();
+}
+
 void loop() {
-  static unsigned n=0;
-  if(ready)number(n++);
+  if (displayReady) {
+    showNumber(counter);
+    counter++;
+  }
   delay(500);
 }
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>Сначала запустите сканер. Если ответ есть, внесите адрес во второй скетч. На экране должно меняться четырёхзначное число. При наличии ответа, но пустом экране проверьте модель контроллера, геометрию, питание и последовательность инициализации. При отсутствии ответа не перебирайте случайные напряжения, проверьте соединение и подтяжки.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Замените счётчик на показание АЦП или число обнаруженных объектов. Проверьте, что изменение числа не вызывает остаточных символов. Сравните вывод на экран с Serial Monitor. В движущемся роботе не перерисовывайте весь дисплей в каждом шаге регулятора.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p>В сканере <code>beginTransmission(address)</code> выбирает адрес, а <code>endTransmission()</code> завершает проверку. Нулевой код результата означает ответ. <code>Serial.println(address, HEX)</code> выводит адрес в шестнадцатеричной записи, чтобы его можно было перенести в <code>OLED_ADDRESS</code>.</p>
+<p>Во втором примере <code>sendBytes(control, bytes, count)</code> передаёт управляющий байт и указанное число байтов массива. <code>const uint8_t*</code> — доступ к последовательности байтов, которую функция читает, но не меняет. Это нужно, чтобы одной функцией отправлять разные небольшие массивы.</p>
+<p><code>setCursor(page, column)</code> передаёт номер страницы и две части номера столбца. Операция <code>&amp; 0x0F</code> оставляет младшие четыре бита, <code>&gt;&gt; 4</code> сдвигает старшие. В первый раз достаточно проследить, что функция получает обычный номер столбца, а разбивает его для протокола дисплея.</p>
+<p><code>clearDisplay()</code> передаёт нулевые столбцы на все страницы. <code>showNumber()</code> выделяет цифры, копирует столбцы нужного символа и отправляет их. В <code>setup()</code> <code>displayReady</code> становится результатом передачи настройки; если ответа нет, выводим объяснение и не пытаемся обновлять число. Этот флаг — результат связи, не ручное разрешение опыта.</p>
+<p><code>loop()</code> показывает счётчик и увеличивает его раз в полсекунды. Для более сложного рисунка можно отдельно изучить графическую библиотеку или пример ЦПМК, но наш скетч требует только штатную <code>Wire.h</code>.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Запустите сканер. Запишите ответивший адрес и внесите его в <code>OLED_ADDRESS</code> второго примера.</li>
+<li>Загрузите вывод числа. Должны появляться четыре меняющиеся цифры; проверьте, что при переходе через десятки и сотни старые символы не остаются.</li>
+<li>Если ответа нет, проверьте питание, землю, SDA/SCL и подтяжки. Не подбирайте напряжения наугад.</li>
+<li>Если адрес отвечает, но экран пуст, проверьте модель, геометрию и последовательность настройки. Сканер не подтверждает совместимость команд.</li>
+</ol>
+<p>Подпишите выводы на своей схеме и сохраните адрес. В программе движущегося робота передача изображения занимает время: не очищайте весь экран в каждой быстрой итерации регулятора.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Замените счётчик числом из ADC или количеством обнаруженных меток. Решите, какие данные меняются быстро, а какие достаточно показывать раз в 200–500 мс. Сравните показание на дисплее с тем же значением в Serial Monitor и объясните возможную задержку обновления.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

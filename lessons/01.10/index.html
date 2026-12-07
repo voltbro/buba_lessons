@@ -1,39 +1,121 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.10 — Управление сервоприводом</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.9/index.html">← 01.9</a><a href="../01.11/index.html">01.11 →</a></nav><h1>Урок 01.10. Управление сервоприводом</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Для большинства простых хватов достаточно нескольких воспроизводимых положений сервопривода. Не будем строить сложную систему управления: выясним безопасные положения и подготовим две короткие команды для дальнейших заданий.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Обычный позиционный RC-сервопривод MG995 или совместимый подключается к X11 (GP20) либо X12 (GP21). Используйте предназначенную силовую линию платы, не 3,3 В Pico. Проверьте порядок трёх контактов по карте, допустимое питание и ток привода. Перед тестом снимите рычаг или отсоедините его от хвата. Для цифрового сервопривода с иным протоколом этот пример не подходит.</p>
-<p>Вместо произвольного <code>write(0)</code> и <code>write(180)</code> начнём с малой области около нейтрали, управляя длительностью импульса через <code>Servo.writeMicroseconds()</code>. 1500 мкс — распространённая середина, но соответствие угла длительности зависит от модели. Начните настройку в диапазоне 1400–1600 мкс и определите рабочие положения своего механизма. Определите пределы без нагрузки, затем с установленным рычагом. Не оставляйте привод гудящим у упора; выключите питание при перегрузке.</p>
-<p>Используем только <code>Servo.h</code>, которая уже проверялась в уроке 01.1. При включении сервопривод может резко занять заданное положение. Держите руки вне зоны механики.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>Для хвата нужны воспроизводимые положения: открыт и закрыт. Но неизвестно, какая длительность управляющего импульса соответствует им на нашем механизме. Если сразу приказать крайний угол, рычаг может упереться раньше, чем серва закончит движение.</p>
+<p>Сначала проверим обычную позиционную RC-серву без нагрузки и в небольшом диапазоне около среднего положения. Затем запишем подходящие значения для своего хвата. Пример не предназначен для цифрового сервопривода с другим протоколом.</p>
+<p>X11 имеет порядок 1=GP20, 2=+5 В, 3=GND. У X12 он другой: 1=GND, 2=+5 В, 3=GP21. Поэтому перед подключением проверяем контакты, а не только цвет проводов. Нужна силовая линия питания, подходящая конкретной серве; GPIO передаёт сигнал, но не питает мотор.</p>
+<h2>2. Как будем решать</h2>
+<h3>Что означает команда серве</h3>
+<p>Сервопривод получает повторяющиеся управляющие импульсы. Для обычной RC-сервы длительность импульса задаёт желаемое положение. В опыте используем <code>writeMicroseconds()</code>, поэтому числа 1400, 1500 и 1600 выражены в микросекундах, а не градусах.</p>
+<p>1500 мкс — распространённая середина, но не гарантия определённого угла установленного рычага. Соответствие зависит от модели и сборки. Именно поэтому начинаем с узкой области 1400–1600 мкс, предварительно сняв рычаг или отсоединив нагрузку.</p>
+<p>Вызов <code>attach(SERVO_GPIO, 1000, 2000)</code> подключает генерацию импульсов к выводу и задаёт шкалу длительностей. Он не знает, где механические упоры вашего хвата. Нельзя считать эти параметры защитой от столкновения рычага с корпусом.</p>
+<h3>Почему движение разбито на шаги</h3>
+<p>После старта задаём 1500 мкс и ждём. Затем уменьшаем команду от 1500 до 1400 с шагом 10 мкс и паузой 40 мс. Это даёт время заметить поведение привода, а не сразу перейти к далёкой цели. После паузы увеличиваем команду до 1600 и возвращаемся к середине.</p>
+<p>Для ожидания используем <code>pauseMs()</code>: она периодически читает SW2. Обычная длинная <code>delay()</code> не позволяла бы основному коду проверить кнопку до конца задержки. Если SW2 нажата, пропускаем оставшиеся перемещения и снимаем импульсы.</p>
+<p><code>detach()</code> прекращает управляющий сигнал, но не разрывает питание +5 В. Кроме того, снятие сигнала может убрать удерживающее усилие. Испытываем разгруженный механизм, а перед монтажом отключаем питание.</p>
 <p><img src="assets/principle.svg" alt="Управляющие импульсы RC-сервопривода" /></p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Проверка небольшого диапазона</h3>
 <p><a href="code/servo_check/servo_check.ino">Скачать скетч <code>servo_check.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">const int START_PIN=12;
-void waitStart(){
-  pinMode(START_PIN,INPUT_PULLDOWN);
-  while(digitalRead(START_PIN))delay(10);
-  while(!digitalRead(START_PIN))delay(10);
-  delay(35);
-  while(digitalRead(START_PIN))delay(10);
-  delay(100);
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: найти воспроизводимые положения разгруженной сервы в малом диапазоне импульсов.
+// Позиционная серва без нагрузки. X11: 1=GP20, 2=+5 В, 3=GND.
+// X12: 1=GND, 2=+5 В, 3=GP21. Порядок контактов отличается!
+#include &lt;Servo.h&gt;          // Штатная библиотека Arduino-Pico, не версия для AVR.
+const int SERVO_GPIO = 20;  // GP20: импульсы задают положение сервы на X11; для X12 укажите 21.
+Servo servo;
+
+// SW1/SB1 — пуск, SW2/SB2 — остановка. Нажатая кнопка даёт HIGH.
+const int START_BUTTON = 12;  // GP12: нажмите SW1/SB1, чтобы начать опыт.
+const int STOP_BUTTON = 13;   // GP13: нажмите SW2/SB2, чтобы прекратить опыт.
+
+bool stopRequested() {
+  return digitalRead(STOP_BUTTON) == HIGH;
 }
-#include &lt;Servo.h&gt;
-Servo grip;
-const bool CONFIRMED=false; // только после осмотра привода и рычага
-void setup(){
-  if(!CONFIRMED)return;waitStart();grip.attach(20);grip.writeMicroseconds(1500);delay(600);
-  for(int us=1500;us&gt;=1400;us-=10){grip.writeMicroseconds(us);delay(40);}
-  delay(500);for(int us=1400;us&lt;=1600;us+=10){grip.writeMicroseconds(us);delay(40);}
-  delay(500);grip.writeMicroseconds(1500);
+
+// Пауза с опросом SW2. false означает, что опыт нужно прекратить.
+bool pauseMs(unsigned long durationMs) {
+  // Запоминаем начало; затем считаем прошедшее время, а не число проходов.
+  // Здесь только ожидание с проверкой кнопки; вызывающий код выключает моторы.
+  unsigned long startedMs = millis();
+  while (millis() - startedMs &lt; durationMs) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(5);
+  }
+  return true;
 }
-void loop(){delay(100);}
+
+// Начинаем сразу после нажатия SW1; SW2 может отменить запуск.
+bool waitForStart() {
+  pinMode(START_BUTTON, INPUT);  // Внешние цепи кнопок уже есть на плате.
+  pinMode(STOP_BUTTON, INPUT);
+  Serial.println(&quot;SW1: start; SW2: stop&quot;);
+  while (digitalRead(START_BUTTON) == LOW) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(10);
+  }
+  return !stopRequested();  // При одновременном нажатии приоритет у SW2.
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(SERVO_GPIO, OUTPUT);
+  digitalWrite(SERVO_GPIO, LOW);  // До команды старта импульсов нет.
+  if (!waitForStart()) {
+    return;
+  }
+
+  // Малый диапазон около середины; длительности в микросекундах.
+  servo.attach(SERVO_GPIO, 1000, 2000);
+  servo.writeMicroseconds(1500);
+  bool continueTest = pauseMs(600);
+
+  for (int pulseUs = 1500; pulseUs &gt;= 1400 &amp;&amp; continueTest; pulseUs -= 10) {
+    servo.writeMicroseconds(pulseUs);
+    continueTest = pauseMs(40);
+  }
+  if (continueTest) {
+    continueTest = pauseMs(500);
+  }
+  for (int pulseUs = 1400; pulseUs &lt;= 1600 &amp;&amp; continueTest; pulseUs += 10) {
+    servo.writeMicroseconds(pulseUs);
+    continueTest = pauseMs(40);
+  }
+  if (continueTest) {
+    servo.writeMicroseconds(1500);
+    pauseMs(600);
+  }
+
+  servo.detach();  // Снимает импульсы, но не отключает питание +5 В.
+  pinMode(SERVO_GPIO, OUTPUT);
+  digitalWrite(SERVO_GPIO, LOW);
+  Serial.println(&quot;Finished; servo pulses off&quot;);
+}
+
+void loop() {
+  // Опыт выполняется один раз в setup(). Для повторения перезапустите плату.
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>Сначала включите плату с безопасно разгруженным приводом. После подтверждения конфигурации нажмите SB1, убедитесь в трёх плавных по шагам положениях. Измерьте, насколько меняется угол. Если рычаг движется в другую сторону, переставьте значения, а не пытайтесь «инвертировать питание». После теста команда остаётся на нейтрали; отключите питание перед монтажом хвата.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Запишите длительности, соответствующие открытому и закрытому хвату, и время перемещения под небольшой реальной нагрузкой. Оставьте механический запас до упоров. Проверьте повторяемость пяти циклов.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p>Нужна только штатная <code>Servo.h</code> из Arduino-Pico. Объект <code>servo</code> предоставляет команды <code>attach()</code>, <code>writeMicroseconds()</code> и <code>detach()</code>. <code>SERVO_GPIO</code> указывает сигнальный контакт, а не линию питания.</p>
+<p>До SW1 на сигнальном выводе установлен LOW. <code>waitForStart()</code> ждёт нажатия; SW2 может отменить опыт ещё до начала. После старта <code>continueTest</code> хранит, можно ли выполнять следующий участок. Это результат опроса кнопки, а не ручной флаг допуска.</p>
+<p>В первом цикле <code>pulseUs -= 10</code> означает уменьшение длительности на 10 после каждого шага. Условие <code>pulseUs &gt;= 1400 &amp;&amp; continueTest</code> требует одновременно не выйти за границу и не получить остановку. Во втором цикле знак изменения противоположен.</p>
+<p>В конце независимо от результата вызываем <code>detach()</code> и явно задаём LOW на сигнальном выводе. Пустая <code>loop()</code> не запускает движение повторно. Для нового опыта перезапускаем контроллер.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Освободите серву от нагрузки, проверьте питание и контакты разъёма. Держите руки вне зоны рычага.</li>
+<li>Загрузите программу и нажмите SW1. Проследите движение в узком диапазоне. Если привод гудит у упора или перегружен, выключите питание.</li>
+<li>Повторите опыт с остановкой по SW2. После неё оставшиеся участки не должны выполняться.</li>
+<li>Отметьте положения для 1400, 1500, 1600 мкс. Только затем подбирайте рабочий диапазон своего хвата с запасом до упоров.</li>
+</ol>
+<p>Отклонение в обратную сторону исправляется выбором команд и механики, а не «инверсией питания». Измеряйте результат под той небольшой нагрузкой, с которой будете работать, после проверки без нагрузки.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Запишите длительности открытого и закрытого положений и требуемое время перемещения. Выполните пять циклов и проверьте повторяемость. Отдельно выясните, что делает ваш привод при снятии сигнала: этот результат нужен для сценария переноса, а не только красивого движения рычага.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

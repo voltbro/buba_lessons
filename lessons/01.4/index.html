@@ -1,43 +1,142 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.4 — Опрос квадратурных энкодеров</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.3/index.html">← 01.3</a><a href="../01.5/index.html">01.5 →</a></nav><h1>Урок 01.4. Опрос квадратурных энкодеров</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Научимся измерять вращение, не завися от скорости работы основного цикла. Энкодер позволяет узнать не только число оборотов, но и направление. Это основа следующих уроков по движению.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Два канала A и B каждого энкодера подключены к GP2/3 (X1) и GP6/7 (X2). Питание и распиновку кабелей проверьте по уроку 01.2. На четырёх состояниях 00, 01, 11, 10 строится цикл; обратная последовательность означает обратное вращение. Если регистрировать изменения обоих каналов, получим четыре отсчёта на электрический период (x4). Это не обязательно четыре отсчёта за оборот вала: число периодов зависит от энкодера и редуктора.</p>
-<p>В таблице <code>Q</code> хранится приращение для перехода из старого состояния в новое. Недопустимый скачок сразу двух битов даёт ноль; его появление при быстрых движениях может означать пропуск фронтов или помеху. Прерывания используются только для чтения и увеличения счётчика; печать из обработчика не нужна. Пара счётчиков копируется в основной цикл при кратковременно запрещённых прерываниях. Здесь используется одно ядро Pico.</p>
-<p>При ручной проверке выключите питание двигателей или исключите их случайный запуск; питание энкодеров должно быть штатным. Если редуктор плохо прокручивается вручную, не прикладывайте чрезмерного усилия, используйте короткий моторный тест на подставке.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>В предыдущем опыте мы задавали команду мотору и смотрели на колесо. Но команда не сообщает, сколько оно повернулось: колесо могло вращаться быстрее, медленнее или вообще стоять. Чтобы управлять расстоянием и скоростью, нужно измерять вращение отдельно от команды.</p>
+<p>Для этого у моторов есть энкодеры. В этом уроке моторы программой не включаем: медленно вращаем колёса рукой и наблюдаем счётчики. Нужно получить три результата: понять, какой счётчик относится к какому колесу, выбрать положительное направление и измерить число отсчётов за оборот.</p>
+<p>Действующую реализацию x4 пока сохраняем. Её отдельный пересмотр записан в TODO; здесь последовательно разберём, что она делает и на каких предположениях работает.</p>
+<h2>2. Как будем решать</h2>
+<h3>Зачем нужны два сигнала A и B</h3>
+<p>Каждый энкодер выдаёт два цифровых сигнала. По одному периодически меняющемуся сигналу можно считать события, но трудно отличить вращение вперёд от вращения назад. Второй сигнал сдвинут относительно первого, поэтому порядок смены состояний зависит от направления.</p>
+<p>Запишем текущие уровни как пару AB. При вращении в одну сторону возможна последовательность <code>00 → 01 → 11 → 10 → 00</code>. В обратную сторону те же состояния проходят в обратном порядке. В нормальном соседнем переходе меняется только один уровень.</p>
+<p>Наш декодер учитывает изменения обоих сигналов, и HIGH→LOW, и LOW→HIGH. Поэтому за один электрический период получает четыре отсчёта — это режим <strong>x4</strong>. В режиме x1 считалось бы только одно выбранное событие за период. Числа за оборот для этих режимов различаются; паспортное число без указания режима нельзя просто перенести в программу.</p>
+<h3>Как из переходов получается счётчик</h3>
+<p>Состояния AB удобно представить числами: 00 — 0, 01 — 1, 10 — 2, 11 — 3. <code>readEncoderState()</code> вычисляет <code>A * 2 + B</code>. Например, при A=1 и B=0 получается 2.</p>
+<p>Дальше нужны прежнее и новое состояния. Таблица <code>ENCODER_STEP</code> хранит для каждой пары ответ: прибавить 1, вычесть 1 или не менять счётчик. Для перехода из 00 в 01 индекс равен <code>0 * 4 + 1 = 1</code>, а значение таблицы равно +1. Для обратного перехода индекс <code>1 * 4 + 0 = 4</code>, значение −1. Скачок 00→11 сразу меняет два бита и даёт ноль: по нему нельзя уверенно восстановить направление.</p>
+<p>Если опрашивать входы только в <code>loop()</code>, часть быстрых изменений может пройти во время печати. Поэтому используем прерывания: изменение A или B вызывает короткую функцию, которая читает состояние и обновляет счётчик. Длительные действия из обработчика исключаем.</p>
 <p><img src="assets/principle.svg" alt="Квадратурные сигналы" /></p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Чтение двух энкодеров без управления моторами</h3>
 <p><a href="code/encoder_test/encoder_test.ino">Скачать скетч <code>encoder_test.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">const int LA=2, LB=3, RA=6, RB=7;
-const int ENC_L_SIGN=1, ENC_R_SIGN=-1; // заменить по тесту 01.4
-volatile int32_t nL=0,nR=0;
-volatile uint8_t prevL=0,prevR=0;
-const int8_t Q[16]={0,1,-1,0, -1,0,0,1, 1,0,0,-1, 0,-1,1,0};
-uint8_t readAB(int a,int b){return (digitalRead(a)&lt;&lt;1)|digitalRead(b);}
-void irqL(){uint8_t s=readAB(LA,LB);nL+=Q[(prevL&lt;&lt;2)|s];prevL=s;}
-void irqR(){uint8_t s=readAB(RA,RB);nR+=Q[(prevR&lt;&lt;2)|s];prevR=s;}
-void initEnc(){
-  pinMode(LA,INPUT_PULLUP);pinMode(LB,INPUT_PULLUP);
-  pinMode(RA,INPUT_PULLUP);pinMode(RB,INPUT_PULLUP);
-  prevL=readAB(LA,LB);prevR=readAB(RA,RB);
-  attachInterrupt(digitalPinToInterrupt(LA),irqL,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(LB),irqL,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RA),irqR,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RB),irqR,CHANGE);
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: измерить вращение колёс, не включая моторы; найти знаки и отсчёты за оборот x4.
+// Поднимите колёса и вращайте их рукой. Моторы не включаем.
+
+// Энкодеры штатных моторов: левый через X1, правый через X2.
+const int LEFT_A = 2;               // GP2: канал A левого энкодера.
+const int LEFT_B = 3;               // GP3: канал B левого энкодера.
+const int RIGHT_A = 6;              // GP6: канал A правого энкодера.
+const int RIGHT_B = 7;              // GP7: канал B правого энкодера.
+const int ENCODER_LEFT_SIGN = 1;    // Подберите в 01.4: вперёд счёт растёт.
+const int ENCODER_RIGHT_SIGN = -1;  // Это настройки примера, не измерение.
+volatile int32_t countLeft = 0;     // volatile: значение меняется в IRQ.
+volatile int32_t countRight = 0;
+volatile uint8_t previousLeftState = 0;
+volatile uint8_t previousRightState = 0;
+
+// Счёт x4: учитываем оба фронта A и B, как во всём нашем курсе.
+// Строка — прежнее состояние AB, столбец — новое: 00, 01, 10, 11.
+// +1 и -1 — шаг в разных направлениях; 0 — нет шага или неверный переход.
+const int8_t ENCODER_STEP[16] = {
+    0,
+    1,
+    -1,
+    0,  // Из 00.
+    -1,
+    0,
+    0,
+    1,  // Из 01.
+    1,
+    0,
+    0,
+    -1,  // Из 10.
+    0,
+    -1,
+    1,
+    0  // Из 11.
+};
+
+uint8_t readEncoderState(int pinA, int pinB) {
+  int channelA = digitalRead(pinA);
+  int channelB = digitalRead(pinB);
+  return channelA * 2 + channelB;  // Два бита AB как число 0..3.
 }
-void counts(int32_t &amp;l,int32_t &amp;r){
-  noInterrupts();l=nL;r=nR;interrupts();
-  l*=ENC_L_SIGN;r*=ENC_R_SIGN;
+
+// В прерываниях только читаем входы и обновляем счётчики.
+void leftEncoderEdge() {
+  uint8_t state = readEncoderState(LEFT_A, LEFT_B);
+  // В каждой строке таблицы четыре варианта нового состояния.
+  // Было 00 (0), стало 01 (1): индекс 0*4+1=1, шаг из таблицы +1.
+  int index = previousLeftState * 4 + state;
+  countLeft += ENCODER_STEP[index];
+  previousLeftState = state;
 }
-void setup(){Serial.begin(115200);initEnc();}
-void loop(){int32_t l,r;counts(l,r);Serial.print(l);Serial.print('\t');Serial.println(r);delay(100);}
+
+void rightEncoderEdge() {
+  uint8_t state = readEncoderState(RIGHT_A, RIGHT_B);
+  int index = previousRightState * 4 + state;
+  countRight += ENCODER_STEP[index];
+  previousRightState = state;
+}
+
+void beginEncoders() {
+  pinMode(LEFT_A, INPUT_PULLUP);
+  pinMode(LEFT_B, INPUT_PULLUP);
+  pinMode(RIGHT_A, INPUT_PULLUP);
+  pinMode(RIGHT_B, INPUT_PULLUP);
+  previousLeftState = readEncoderState(LEFT_A, LEFT_B);
+  previousRightState = readEncoderState(RIGHT_A, RIGHT_B);
+  attachInterrupt(digitalPinToInterrupt(LEFT_A), leftEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LEFT_B), leftEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_A), rightEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_B), rightEncoderEdge, CHANGE);
+}
+
+// int32_t&amp; — ссылка: при readEncoders(left, right) присваивания внутри
+// функции меняют именно переданные переменные, а не отдельные копии.
+// Два результата сохраняются через параметры, поэтому сама функция void.
+void readEncoders(int32_t&amp; left, int32_t&amp; right) {
+  noInterrupts();  // Копируем пару без вмешательства IRQ. Только одно ядро.
+  left = countLeft;
+  right = countRight;
+  interrupts();  // Печать и расчёты выполняем после разрешения IRQ.
+  left *= ENCODER_LEFT_SIGN;
+  right *= ENCODER_RIGHT_SIGN;
+}
+
+void setup() {
+  Serial.begin(115200);
+  beginEncoders();
+}
+
+void loop() {
+  int32_t left;
+  int32_t right;
+  readEncoders(left, right);
+  Serial.print(&quot;L ticks: &quot;);
+  Serial.print(left);
+  Serial.print(&quot; R ticks: &quot;);
+  Serial.println(right);
+  delay(200);
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>Поверните левое колесо в сторону движения вперёд на один оборот, затем правое. Показания соответствующего канала должны увеличиться; если уменьшаются, измените <code>ENC_L_SIGN</code> или <code>ENC_R_SIGN</code>. Проверьте, что при остановке числа не меняются, а при возврате к метке примерно возвращаются к исходным. Нанесите метку на колесо, измерьте приращение за 5–10 полных оборотов и разделите на число оборотов. Это ваши NL и NR для x4, а не паспортное значение, угаданное по мотору. Повторите опыт в обратном направлении.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Сравните измерение одного оборота и десяти. Объясните, почему второй способ снижает относительную ошибку установки метки. Запишите отдельно знаки моторов, знаки энкодеров и число отсчётов за оборот.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p>GP2/GP3 — A/B левого энкодера через X1, GP6/GP7 — правого через X2. <code>beginEncoders()</code> настраивает входы, запоминает начальные состояния и через <code>attachInterrupt(..., CHANGE)</code> связывает изменения уровней с обработчиками. <code>CHANGE</code> означает обе смены уровня, а не только нарастающий фронт.</p>
+<p>В <code>leftEncoderEdge()</code> читаем новое состояние, вычисляем индекс таблицы, прибавляем найденный шаг к <code>countLeft</code> и сохраняем состояние для следующего события. Правая функция делает то же для своего колеса. Если реальное движение вперёд уменьшает получаемый счёт, позже меняем знак, а не порядок формулы наугад.</p>
+<p><code>volatile</code> у счётчиков сообщает компилятору, что значения могут изменяться в обработчиках прерываний. Это не заменяет согласованное чтение пары. В <code>readEncoders()</code> на короткое время запрещаем прерывания, копируем оба числа и сразу разрешаем их снова. Так получаем пару снимков без обновления между ними. Решение рассчитано на выполнение этого кода на одном ядре Pico.</p>
+<p>Параметры <code>int32_t&amp; left</code> и <code>int32_t&amp; right</code> — ссылки. При вызове <code>readEncoders(left, right)</code> функция записывает результаты в переменные вызывающего кода. Умножение на <code>ENCODER_LEFT_SIGN</code> и <code>ENCODER_RIGHT_SIGN</code> задаёт принятое положительное направление. Это независимые настройки от знаков моторов: одно относится к команде, другое к измерению.</p>
+<p>В <code>loop()</code> только получаем снимок, печатаем левый и правый счётчики и ждём 200 мс. Прерывания продолжают считать во время этой паузы. Напротив, печать или <code>delay()</code> внутри IRQ задержали бы обработку следующих событий.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Поднимите колёса, исключите случайный запуск моторов, сохранив штатное питание энкодеров. Не прокручивайте редуктор с чрезмерным усилием.</li>
+<li>Медленно поверните только левое колесо. Изменяться должен левый счётчик. Если меняется правый, проверьте привязку разъёмов.</li>
+<li>Поверните колесо в направлении движения робота вперёд. Если счёт уменьшается, поменяйте только <code>ENCODER_LEFT_SIGN</code>. Так же настройте правую сторону.</li>
+<li>Нанесите метку на колесо и сделайте 10 полных оборотов. Разделите изменение счётчика на 10. Например, 10 000 отсчётов за 10 оборотов дают 1000 отсчётов x4 за оборот. Это пример расчёта, а не измеренный параметр БУБА.</li>
+<li>Повторите назад. После возврата к исходной метке счёт должен примерно вернуться к исходному значению. На неподвижном колесе не должно быть устойчивого изменения счёта.</li>
+</ol>
+<p>Сохраните отдельные значения <code>TICKS_LEFT</code> и <code>TICKS_RIGHT</code>. Если результат заметно меняется от скорости вращения, сначала ищите пропуски событий, помехи и ошибки подключения. Не «калибруйте» диаметр, пытаясь скрыть потерянные отсчёты.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Сравните оценку за один и за десять оборотов. Во втором случае ошибка совмещения метки распределяется на большее число оборотов. Нарисуйте один цикл AB в обоих направлениях и вручную проследите изменения счёта по таблице. Код декодера пока не заменяйте: сравнение других способов чтения будет отдельной работой.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

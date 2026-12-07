@@ -1,53 +1,172 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>02.4 — Измерение пройденного пути</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../02.3/index.html">← 02.3</a><a href="../02.5/index.html">02.5 →</a></nav><h1>Урок 02.4. Измерение пройденного пути</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Превратим отсчёты энкодеров в измерение перемещения. Это понадобится для движения до зоны контроля, оценки ширины объекта и поворота на заданный угол.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Длина дуги, пройденной колесом без проскальзывания, равна s=πD·Δn/N. Для дифференциального робота приращение пути вдоль продольной оси центра колёс: Δs=(ΔsL+ΔsR)/2. Приращение ориентации: Δθ=(ΔsR−ΔsL)/B, где B — колея. Положительное θ соответствует левому повороту (если оба колеса положительны вперёд). Для прямого движения достаточно средней величины; при повороте это длина дуги центра, а не прямое расстояние между началом и концом.</p>
-<p>Энкодеры не измеряют проскальзывание. Измерьте эффективный диаметр под нагрузкой: проедьте несколько оборотов по прямой, измерьте фактическую длину и используйте D=s/(π·Δn/N). Для левого и правого колеса могут потребоваться разные значения. Калибровка проводится на том покрытии, на котором предстоит работать. Если робот стоит и крутит колёсами, расчёт даёт путь колёс, не перемещение корпуса.</p>
-<p>Пример выводит знаковые пути от момента старта программы и средний путь. Для суммы абсолютного пути при движении вперёд-назад необходимо отдельно суммировать модули малых приращений, а не брать модуль итоговой координаты.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>Скорость показывает, насколько быстро движется колесо сейчас. Для остановки у зоны нужно другое число: сколько оно прошло с начала участка. Энкодерный счётчик уже хранит накопленные события; свяжем их с метрами.</p>
+<p>Сначала прокатим робота руками по размеченной прямой, не включая моторы программой. Линейка будет независимым измерением. Нужно проверить масштаб пути и понять, почему путь каждого колеса, путь середины оси и координаты робота — разные величины.</p>
+<h2>2. Как будем решать</h2>
+<h3>От одного оборота к пути</h3>
+<p>Длина окружности колеса равна <code>π * D</code>. При условном диаметре 0,063 м это примерно 0,198 м. Если энкодер даёт N=1000 отсчётов x4 за оборот, 500 отсчётов соответствуют половине оборота, то есть около 0,099 м.</p>
+<p>Общая формула: <code>path = π * D * deltaTicks / N</code>. Знак приращения сохраняется. Если колесо сначала прошло 0,2 м вперёд и затем вернулось на 0,2 м назад, итоговый знаковый путь около нуля, хотя суммарно оно прокатилось на 0,4 м.</p>
+<p>Для общего пробега пришлось бы складывать модули отдельных приращений. Модуль конечного счётчика этого не заменяет: обратное движение уже вычло предыдущее.</p>
+<h3>Почему запоминаем начало участка</h3>
+<p>Счётчик энкодера не обязан начинаться с нуля в момент интересующего нас движения. Поэтому сохраняем <code>startLeft</code> и <code>startRight</code>, а дальше используем разности с ними. Так можно измерять отдельные участки, не сбрасывая глобальные счётчики и не вмешиваясь в обработчики.</p>
+<p>Путь середины оси оцениваем средним: <code>(pathLeftM + pathRightM) / 2</code>. Для прямого движения это понятное перемещение вперёд. При симметричном развороте один путь отрицателен, другой положителен, среднее около нуля: центр почти стоит, хотя колёса движутся.</p>
+<p>Это не вычисление координат <code>x</code>, <code>y</code>. Чтобы узнать положение после нескольких поворотов, нужно ещё учитывать направление каждого шага. Здесь сначала проверяем более простую связь «вращение → путь».</p>
+<h3>Как уточнить масштаб</h3>
+<p>Диаметр в формуле — эффективный диаметр качения под нагрузкой, а не только число с упаковки шины. Ошибка масштаба пути обычно растёт вместе с дистанцией. Если при одинаковых условиях робот реально проходит 1 м, а оценка 0,95 м, масштаб надо исследовать по нескольким дистанциям. Случайные пропуски энкодера и скольжение такой поправкой не исправляются.</p>
 <p><img src="assets/principle.svg" alt="Измерение путей двух колёс" /></p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Путь колёс и центра без управления приводом</h3>
 <p><a href="code/wheel_distance/wheel_distance.ino">Скачать скетч <code>wheel_distance.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">const int LA=2, LB=3, RA=6, RB=7;
-const int ENC_L_SIGN=1, ENC_R_SIGN=-1; // заменить по тесту 01.4
-volatile int32_t nL=0,nR=0;
-volatile uint8_t prevL=0,prevR=0;
-const int8_t Q[16]={0,1,-1,0, -1,0,0,1, 1,0,0,-1, 0,-1,1,0};
-uint8_t readAB(int a,int b){return (digitalRead(a)&lt;&lt;1)|digitalRead(b);}
-void irqL(){uint8_t s=readAB(LA,LB);nL+=Q[(prevL&lt;&lt;2)|s];prevL=s;}
-void irqR(){uint8_t s=readAB(RA,RB);nR+=Q[(prevR&lt;&lt;2)|s];prevR=s;}
-void initEnc(){
-  pinMode(LA,INPUT_PULLUP);pinMode(LB,INPUT_PULLUP);
-  pinMode(RA,INPUT_PULLUP);pinMode(RB,INPUT_PULLUP);
-  prevL=readAB(LA,LB);prevR=readAB(RA,RB);
-  attachInterrupt(digitalPinToInterrupt(LA),irqL,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(LB),irqL,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RA),irqR,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RB),irqR,CHANGE);
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: перевести приращения энкодеров в метры; проверить масштаб по разметке.
+// Перемещайте робота руками по полу. Моторы не включаем.
+
+// Энкодеры штатных моторов: левый через X1, правый через X2.
+const int LEFT_A = 2;               // GP2: канал A левого энкодера.
+const int LEFT_B = 3;               // GP3: канал B левого энкодера.
+const int RIGHT_A = 6;              // GP6: канал A правого энкодера.
+const int RIGHT_B = 7;              // GP7: канал B правого энкодера.
+const int ENCODER_LEFT_SIGN = 1;    // Подберите в 01.4: вперёд счёт растёт.
+const int ENCODER_RIGHT_SIGN = -1;  // Это настройки примера, не измерение.
+volatile int32_t countLeft = 0;     // volatile: значение меняется в IRQ.
+volatile int32_t countRight = 0;
+volatile uint8_t previousLeftState = 0;
+volatile uint8_t previousRightState = 0;
+
+// Счёт x4: учитываем оба фронта A и B, как во всём нашем курсе.
+// Строка — прежнее состояние AB, столбец — новое: 00, 01, 10, 11.
+// +1 и -1 — шаг в разных направлениях; 0 — нет шага или неверный переход.
+const int8_t ENCODER_STEP[16] = {
+    0,
+    1,
+    -1,
+    0,  // Из 00.
+    -1,
+    0,
+    0,
+    1,  // Из 01.
+    1,
+    0,
+    0,
+    -1,  // Из 10.
+    0,
+    -1,
+    1,
+    0  // Из 11.
+};
+
+uint8_t readEncoderState(int pinA, int pinB) {
+  int channelA = digitalRead(pinA);
+  int channelB = digitalRead(pinB);
+  return channelA * 2 + channelB;  // Два бита AB как число 0..3.
 }
-void counts(int32_t &amp;l,int32_t &amp;r){
-  noInterrupts();l=nL;r=nR;interrupts();
-  l*=ENC_L_SIGN;r*=ENC_R_SIGN;
+
+// В прерываниях только читаем входы и обновляем счётчики.
+void leftEncoderEdge() {
+  uint8_t state = readEncoderState(LEFT_A, LEFT_B);
+  // В каждой строке таблицы четыре варианта нового состояния.
+  // Было 00 (0), стало 01 (1): индекс 0*4+1=1, шаг из таблицы +1.
+  int index = previousLeftState * 4 + state;
+  countLeft += ENCODER_STEP[index];
+  previousLeftState = state;
 }
-// Параметры колёс: внесите результаты калибровки перед CONFIRMED=true.
-const float NL=1000, NR=1000; // отсчётов за оборот колеса, x4
-const float DL=0.063f, DR=0.063f; // эффективные диаметры, м
-const float B=0.140f; // эффективная колея, м
-const float PI_F=3.14159265f;
-float mL(int32_t n){return PI_F*DL*n/NL;}
-float mR(int32_t n){return PI_F*DR*n/NR;}
-int32_t l0,r0;
-void setup(){Serial.begin(115200);initEnc();counts(l0,r0);}
-void loop(){int32_t l,r;counts(l,r);float sl=mL(l-l0),sr=mR(r-r0);
-  Serial.print(sl,3);Serial.print(' ');Serial.print(sr,3);Serial.print(' ');
-  Serial.println((sl+sr)/2,3);delay(100);}
+
+void rightEncoderEdge() {
+  uint8_t state = readEncoderState(RIGHT_A, RIGHT_B);
+  int index = previousRightState * 4 + state;
+  countRight += ENCODER_STEP[index];
+  previousRightState = state;
+}
+
+void beginEncoders() {
+  pinMode(LEFT_A, INPUT_PULLUP);
+  pinMode(LEFT_B, INPUT_PULLUP);
+  pinMode(RIGHT_A, INPUT_PULLUP);
+  pinMode(RIGHT_B, INPUT_PULLUP);
+  previousLeftState = readEncoderState(LEFT_A, LEFT_B);
+  previousRightState = readEncoderState(RIGHT_A, RIGHT_B);
+  attachInterrupt(digitalPinToInterrupt(LEFT_A), leftEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LEFT_B), leftEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_A), rightEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_B), rightEncoderEdge, CHANGE);
+}
+
+// int32_t&amp; — ссылка: при readEncoders(left, right) присваивания внутри
+// функции меняют именно переданные переменные, а не отдельные копии.
+// Два результата сохраняются через параметры, поэтому сама функция void.
+void readEncoders(int32_t&amp; left, int32_t&amp; right) {
+  noInterrupts();  // Копируем пару без вмешательства IRQ. Только одно ядро.
+  left = countLeft;
+  right = countRight;
+  interrupts();  // Печать и расчёты выполняем после разрешения IRQ.
+  left *= ENCODER_LEFT_SIGN;
+  right *= ENCODER_RIGHT_SIGN;
+}
+
+// УЧЕБНЫЕ ЧИСЛА. Замените результатами измерений из 01.4 и 02.4.
+// Не подставляйте сюда число отсчётов x1: наш декодер считает x4.
+const float TICKS_LEFT = 1000;          // Отсчётов x4 за оборот левого колеса.
+const float TICKS_RIGHT = 1000;         // Отсчётов x4 за оборот правого колеса.
+const float DIAMETER_LEFT_M = 0.063f;   // Эффективный диаметр слева, м.
+const float DIAMETER_RIGHT_M = 0.063f;  // Эффективный диаметр справа, м.
+const float PI_VALUE = 3.14159265f;
+
+float leftDistanceM(int32_t ticks) {
+  // PI*диаметр — метры за оборот; ticks/N — число оборотов со знаком.
+  // Например, 500 из 1000 отсчётов при D=0.063 м дают около 0.099 м.
+  return PI_VALUE * DIAMETER_LEFT_M * ticks / TICKS_LEFT;
+}
+
+float rightDistanceM(int32_t ticks) {
+  // Для правого колеса используем его собственные диаметр и N, не левые.
+  return PI_VALUE * DIAMETER_RIGHT_M * ticks / TICKS_RIGHT;
+}
+
+int32_t startLeft = 0;
+int32_t startRight = 0;
+
+void setup() {
+  Serial.begin(115200);
+  beginEncoders();
+  readEncoders(startLeft, startRight);  // Отсюда начинаем измерять путь.
+}
+
+void loop() {
+  int32_t left;
+  int32_t right;
+  readEncoders(left, right);
+  float pathLeftM = leftDistanceM(left - startLeft);
+  float pathRightM = rightDistanceM(right - startRight);
+  // При развороте пути противоположны: среднее около нуля, хотя колёса движутся.
+  // Это знаковый путь середины оси, не её координаты x/y на поле.
+  float pathCenterM = (pathLeftM + pathRightM) / 2;
+
+  Serial.print(&quot;L m: &quot;);
+  Serial.print(pathLeftM, 3);
+  Serial.print(&quot; R m: &quot;);
+  Serial.print(pathRightM, 3);
+  Serial.print(&quot; Center m: &quot;);
+  Serial.println(pathCenterM, 3);
+  delay(100);
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>При отключённых приводах прокатите робота по размеченной прямой, если редукторы допускают это без усилия. Либо выполните медленный управляемый заезд, добавив печать к скетчу 02.1. Сравните средний путь с рулеткой. Проверьте движение назад и разворот на месте: при симметричном развороте средний путь близок к нулю, хотя каждое колесо вращается.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Измерьте три дистанции: 0,25; 0,5 и 1 м. Определите относительную ошибку и повторяемость. Если ошибка пропорциональна длине, уточните эффективный диаметр. Если появляется большой разброс, проверьте сцепление и потерю отсчётов.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p><code>leftDistanceM(ticks)</code> и <code>rightDistanceM(ticks)</code> повторяют одну формулу с отдельными N и диаметрами. Значения в начале помечены как учебные: замените их своими измерениями из 01.4 и этого опыта.</p>
+<p>В <code>setup()</code> запускается чтение энкодеров и сохраняется исходная пара. В каждом <code>loop()</code> читаем новую пару, вычитаем начальные значения, переводим каждый результат в метры и только затем берём среднее.</p>
+<p>На монитор выводятся три подписанные величины, чтобы не спутать левый путь со средним. Пауза 100 мс влияет на частоту печати, но не прекращает счёт прерываниями. Ссылки в <code>readEncoders()</code> нужны для записи двух результатов в переданные переменные; механизм чтения тот же, что в 01.4.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>На полу отметьте положения середины оси для дистанций 0,25; 0,5 и 1 м.</li>
+<li>При допускающем ручную прокрутку редукторе медленно прокатите робота по прямой. Не прикладывайте чрезмерное усилие; альтернативно используйте проверенный короткий управляемый заезд.</li>
+<li>Сравните три показания с рулеткой. Разность левого и правого путей объясняйте реальной траекторией и калибровкой, а не сразу усредняйте проблему.</li>
+<li>Вернитесь назад к началу. Затем разверните робота на месте и проверьте, почему средний путь может быть близок к нулю.</li>
+<li>Повторите каждую дистанцию несколько раз. Отдельно оцените устойчивое отклонение и разброс.</li>
+</ol>
+<p>Если ошибка пропорциональна пути и повторяется, уточняйте масштаб. Если отдельные заезды сильно различаются, сначала проверяйте сцепление, люфты и счётчик.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Составьте таблицу: расстояние по рулетке, левое, правое, среднее и относительная ошибка. Объясните, почему хороший результат на одном отрезке недостаточен для принятия нового диаметра. Отдельно приведите пример, где знаковый путь равен нулю, а пробег — нет.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

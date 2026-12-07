@@ -1,30 +1,99 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>01.9 — Фильтрация показаний датчиков</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../01.8/index.html">← 01.8</a><a href="../01.10/index.html">01.10 →</a></nav><h1>Урок 01.9. Фильтрация показаний датчиков</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Фильтр полезен, если шум мешает принимать решение, но чрезмерное сглаживание задерживает реакцию. На одном простом эксперименте сравним исходные данные, медиану и экспоненциальное сглаживание.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Подключите один аналоговый датчик линии на GP26 либо проверенный по 01.7 ИК-датчик, изменив <code>PIN</code>. Измеряйте с известным периодом. Для одиночных выбросов хороша медиана из пяти последних отсчётов: сортируем копию окна и берём средний элемент. Для плавного шума удобно экспоненциальное сглаживание y[k]=y[k−1]+α(x[k]−y[k−1]), 0&lt;α≤1. Чем меньше α, тем сильнее сглаживание и больше запаздывание. При α=0,25 и периоде 40 мс фильтр имеет характерное время около 0,14 с. Для робота со скоростью 0,2 м/с это уже несколько сантиметров.</p>
-<p>Заполняем окно первым измерением, чтобы при старте не было искусственного перехода от нулей. Для УЗ-дальномера сначала отбрасываем признак недостоверности −1, затем фильтруем оставшиеся числа; при серии пропусков сообщаем об отсутствии измерения, а не бесконечно держим старую оценку. В этом скетче работаем с непрерывным аналоговым сигналом.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>Датчик над неподвижной поверхностью обычно выдаёт немного разные числа. Иногда среди близких показаний появляется одиночный сильный выброс. Если каждое изменение сразу превращать в поворот моторов или событие «нашли метку», робот может реагировать на шум.</p>
+<p>Но сгладить всё без потерь нельзя. Тонкая настоящая метка тоже выглядит как короткое изменение сигнала. В этом уроке сравним исходные данные с двумя фильтрами и увидим не только уменьшение колебаний, но и задержку полезного изменения.</p>
+<p>Используем левый датчик линии GP27. Для Sharp из 01.7 можно сменить <code>SENSOR_GPIO</code> на 26. Сигнал ADC должен оставаться в пределах 0–3,3 В.</p>
+<h2>2. Как будем решать</h2>
+<h3>Как убрать один необычный отсчёт</h3>
+<p>Пусть последние пять чтений равны <code>100, 102, 900, 101, 99</code>. Среднее арифметическое сильно поднимется из-за 900. Вместо него отсортируем числа: <code>99, 100, 101, 102, 900</code> — и возьмём среднее <strong>по порядку</strong>, 101. Это медиана. Она хорошо отвергает отдельный выброс, пока большинство отсчётов относится к нормальному сигналу.</p>
+<p>Нужны последние пять показаний, поэтому храним окно <code>samples</code>. Новое число заменяет самое старое. Индекс <code>nextSample</code> движется от 0 до 4, затем снова становится 0. Само окно сортировать нельзя: порядок замены старых данных был бы испорчен. Функция медианы сортирует отдельную копию.</p>
+<h3>Как сгладить небольшие колебания</h3>
+<p>Второй способ — не переходить к новому отсчёту полностью, а сделать только часть пути. Формула <code>smoothed += ALPHA * (raw - smoothed)</code> читается так: найдём разность нового и прежнего значений, возьмём её долю и прибавим к прежнему.</p>
+<p>Если раньше было 100, новое чтение 140, а <code>ALPHA = 0.25</code>, разность равна 40, четверть — 10, новое сглаженное число — 110. Если следующие чтения остаются 140, результат будет постепенно приближаться к 140. Это экспоненциальное сглаживание.</p>
+<p>Меньшее <code>ALPHA</code> сильнее подавляет колебания, но медленнее реагирует на реальное изменение. При периоде около 40 мс и <code>ALPHA = 0.25</code> характерное время сглаживания примерно 0,14 с. Робот со скоростью 0,2 м/с за это время проходит около 2,8 см. Поэтому настройка фильтра влияет на место реакции.</p>
+<p>Окно и сглаженное значение при старте заполним первым настоящим измерением. Иначе неподвижный сигнал искусственно «разгонялся» бы от нуля.</p>
 <p><img src="assets/principle.svg" alt="Фильтр и реакция на скачок" /></p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Медиана из пяти и EMA</h3>
 <p><a href="code/filter_compare/filter_compare.ino">Скачать скетч <code>filter_compare.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">const int PIN=26;
-const float ALPHA=0.25f;
-int window[5],pos=0;float ema;
-int median5(){int a[5];for(int i=0;i&lt;5;i++)a[i]=window[i];
-  for(int i=1;i&lt;5;i++){int v=a[i],j=i;while(j&gt;0&amp;&amp;a[j-1]&gt;v){a[j]=a[j-1];j--;}a[j]=v;}
-  return a[2];}
-void setup(){Serial.begin(115200);analogReadResolution(12);
-  int x=analogRead(PIN);for(int &amp;v:window)v=x;ema=x;}
-void loop(){int x=analogRead(PIN);window[pos]=x;pos=(pos+1)%5;ema+=ALPHA*(x-ema);
-  Serial.print(&quot;raw:&quot;);Serial.print(x);Serial.print(&quot;\tmed:&quot;);Serial.print(median5());
-  Serial.print(&quot;\tema:&quot;);Serial.println(ema,1);delay(40);}
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: сравнить уменьшение шума и задержку настоящего изменения двумя фильтрами.
+// Левый датчик линии: GP27 / A1 / X6.2. Общий GND, OUT только 0..3.3 В.
+// Для Sharp из 01.7 замените SENSOR_GPIO на 26.
+const int SENSOR_GPIO = 27;
+const int WINDOW_SIZE = 5;  // Нечётное число отсчётов для медианы.
+const float ALPHA = 0.25f;  // Доля нового значения в сглаживании, 0 &lt; ALPHA &lt;= 1.
+int samples[WINDOW_SIZE];
+int nextSample = 0;
+float smoothed = 0;
+
+int median() {
+  int sorted[WINDOW_SIZE];
+  for (int index = 0; index &lt; WINDOW_SIZE; index++) {
+    sorted[index] = samples[index];
+  }
+  // Сортируем копию простыми обменами, чтобы не менять историю измерений.
+  for (int pass = 0; pass &lt; WINDOW_SIZE - 1; pass++) {
+    for (int index = 0; index &lt; WINDOW_SIZE - 1 - pass; index++) {
+      if (sorted[index] &gt; sorted[index + 1]) {
+        int saved = sorted[index];
+        sorted[index] = sorted[index + 1];
+        sorted[index + 1] = saved;
+      }
+    }
+  }
+  return sorted[WINDOW_SIZE / 2];  // Средний по порядку, не среднее арифметическое.
+}
+
+void setup() {
+  Serial.begin(115200);
+  // По умолчанию ADC возвращает 0..1023 (10 бит).
+  // Выбираем 12 бит: 0..4095, как при калибровке в уроке 01.6.
+  analogReadResolution(12);
+  int first = analogRead(SENSOR_GPIO);
+  for (int index = 0; index &lt; WINDOW_SIZE; index++) {
+    samples[index] = first;
+  }
+  smoothed = first;  // Начинаем с измерения, а не с искусственного нуля.
+}
+
+void loop() {
+  int raw = analogRead(SENSOR_GPIO);
+  samples[nextSample] = raw;
+  nextSample++;
+  if (nextSample == WINDOW_SIZE) {
+    nextSample = 0;
+  }
+  smoothed += ALPHA * (raw - smoothed);
+  int middle = median();
+
+  // Подписи распознаются Serial Plotter как три отдельных графика.
+  Serial.print(&quot;raw:&quot;);
+  Serial.print(raw);
+  Serial.print(&quot;\tmedian:&quot;);
+  Serial.print(middle);
+  Serial.print(&quot;\tsmoothed:&quot;);
+  Serial.println(smoothed, 1);
+  delay(40);
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>Откройте Serial Plotter, перемещайте датчик между чёрным и белым. Сравните задержку каждого фильтра. Затем быстро проведите тонкую полоску под датчиком: если фильтр её скрывает, он непригоден для подсчёта поперечных меток. Повторите на неподвижной поверхности и оцените шум до и после обработки.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Попробуйте α=0,1, 0,25 и 0,7; оставьте окно медианы неизменным. Выберите настройку для оценки расстояния и отдельную для следования по линии. Не используйте фильтр автоматически для всех сигналов.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p><code>median()</code> копирует пять элементов в <code>sorted</code>. Два цикла сравнивают соседние числа и меняют их местами, если левое больше правого. После нескольких проходов массив упорядочен, и <code>sorted[WINDOW_SIZE / 2]</code> возвращает третий элемент. Временная переменная <code>saved</code> нужна, чтобы не потерять одно из чисел при обмене.</p>
+<p>В <code>loop()</code> сначала читаем <code>raw</code>, сохраняем его в окно, увеличиваем индекс и при достижении размера возвращаем индекс к нулю. Затем одной строкой обновляем <code>smoothed</code> и отдельно получаем медиану <code>middle</code>.</p>
+<p>В выводе три подписанных значения: <code>raw</code>, <code>median</code>, <code>smoothed</code>. Они относятся к одному проходу программы, но фильтры используют предысторию. Пауза 40 мс задаёт приблизительный интервал; чтение и USB-вывод тоже занимают время.</p>
+<p>В этом примере все входы — обычные отсчёты ADC. Если применять фильтр к дальномеру, значение −1 сначала надо распознать как отсутствие измерения, а не смешивать с сантиметрами. При долгих пропусках нельзя бесконечно выдавать прежнюю оценку как новую.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Откройте Serial Plotter и оставьте датчик над неподвижной поверхностью. Сравните колебания трёх кривых.</li>
+<li>Быстро подведите другую поверхность и удерживайте её. Посмотрите, какая кривая раньше дошла до нового уровня.</li>
+<li>Проведите тонкую чёрную полоску и сравните её видимость до и после фильтра. Если фильтр убрал реальную полосу, для её подсчёта он выбран неудачно.</li>
+<li>Повторите при <code>ALPHA = 0.1</code>, 0.25 и 0.7, сохраняя остальные условия. Меняйте один параметр за раз.</li>
+</ol>
+<p>Оценивайте сразу два свойства: насколько тише неподвижный сигнал и насколько позже появляется полезное изменение. Красивый ровный график сам по себе ещё не означает полезный фильтр.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Подберите отдельные настройки для медленного измерения расстояния и для обнаружения узкой метки. Запишите, какое запаздывание допустимо в каждом случае. Объясните на примере пяти чисел, почему медиана лучше среднего при одном выбросе и когда два метода могут одинаково задержать настоящее изменение.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

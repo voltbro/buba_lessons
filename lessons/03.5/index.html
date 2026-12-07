@@ -1,39 +1,146 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.5 — Определение размеров и классификация объектов</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../03.4/index.html">← 03.4</a><a href="../03.6/index.html">03.6 →</a></nav><h1>Урок 03.5. Определение размеров и классификация объектов</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>В задачах прошлых лет встречается различение пустой зоны, одиночного кубика и башенки. Чтобы не подгонять программу под конкретный предмет, выделим измеряемый признак — высоту — и построим решение на калибровочных данных.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Робот должен остановиться в воспроизводимой позиции относительно исследуемой зоны. Дальномер можно направить вниз с высокой стойки, если держатель и диапазон датчика позволяют увидеть поверхность поля и верх предмета. Измерьте расстояние d0 до пустого поля. Если верх объекта находится под датчиком, оценка высоты h=d0−d. Не используйте эту формулу для датчика, смотрящего сбоку. Для узких кубиков УЗ-луч может захватывать фон, а Sharp требует соблюдения минимальной дистанции; проверьте оба варианта на реальной геометрии.</p>
-<p>В упражнении используем кубики высотой H=5 см; расстояние от датчика до пустого поля d0=35 см. Тогда классы 0, 1, 2, 3 соответствуют высотам 0, 5, 10, 15 см. Выбираем ближайший класс, но принимаем его только в пределах допуска 1,5 см. Если разность больше, результат неизвестен. Снимаем пять измерений с интервалом 65 мс и берём медиану только если все пять достоверны; это строгая политика для учебного измерения. В реальной задаче можно потребовать минимум три валидных показания и отдельно оценить разброс.</p>
-<p>Установите датчик на безопасной высоте, подставьте реальные размеры и убедитесь, что все ожидаемые расстояния находятся в рабочем диапазоне. Скетч не двигает робота и показывает только результат обследования.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>Обнаружение из 03.4 отвечало на вопрос «есть ли перед роботом предмет». Для задания может потребоваться различить пустое место, один кубик и башню. Это другая задача: теперь по измерению нужно выбрать класс, а при сомнении честно сообщить, что класс неизвестен.</p>
+<p>Сделаем учебный опыт с неподвижным роботом и датчиком, направленным <strong>вниз</strong> на зону. Используем тренировочные кубики высотой 5 см. Эти размеры относятся к данному упражнению, а не задают размеры объектов текущего олимпийского задания.</p>
+<h2>2. Как будем решать</h2>
+<h3>Как получить высоту из расстояния</h3>
+<p>Измерим расстояние от датчика до пустого поля, <code>EMPTY_DISTANCE_CM</code>. Если оно 35 см, а до верха кубика 30 см, кубик возвышается на <code>35 - 30 = 5</code> см. Формула высоты <code>height = emptyDistance - distance</code> работает при этой вертикальной геометрии и неизменном положении датчика.</p>
+<p>Для бокового датчика такое вычитание высоту не даёт: он измеряет горизонтальную дистанцию. Даже при вертикальном расположении узкий предмет может не заполнить звуковую зону, и отражение придёт от фона. Поэтому сначала проверяем, что датчик действительно видит верх каждого объекта.</p>
+<h3>Как назначить класс</h3>
+<p>Для пустого поля и 1–3 кубиков ожидаем высоты 0, 5, 10, 15 см. Сравним измеренную высоту с каждой из них и выберем ближайшую, если отличие не больше 1,5 см.</p>
+<p>Например, расстояние 25,8 см при пустом поле 35 см даёт высоту 9,2 см. До ожидаемых 10 см ошибка 0,8 — принимаем два кубика. Высота 7,5 см отличается и от 5, и от 10 на 2,5 см, больше допуска: возвращаем неизвестный класс, а не выбираем ближайший любой ценой.</p>
+<h3>Почему сначала несколько измерений</h3>
+<p>Соберём пять расстояний с паузой 65 мс и возьмём медиану. Одиночный выброс тогда слабее влияет на результат. В этом опыте требуем достоверности всех пяти: хотя бы один −1 делает весь набор недостоверным. Это строгая учебная политика, её цена — больше отказов при нестабильном отражении.</p>
+<p>Геометрию, высоту кубика и допуск измеряем для своей установки. Ручной флаг «всё откалибровано» не заменяет эти числа, поэтому исходник сразу показывает процесс, но помечает константы как учебные.</p>
 <p><img src="assets/principle.svg" alt="Классификация по высоте" /></p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Медианная оценка высоты и класс</h3>
 <p><a href="code/height_class/height_class.ino">Скачать скетч <code>height_class.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">const int TRIG=8,ECHO=9; // согласование 5 В обязательно (01.2)
-void initUS(){pinMode(TRIG,OUTPUT);digitalWrite(TRIG,LOW);pinMode(ECHO,INPUT);}
-float distanceCM(){
-  digitalWrite(TRIG,LOW);delayMicroseconds(3);
-  digitalWrite(TRIG,HIGH);delayMicroseconds(10);digitalWrite(TRIG,LOW);
-  unsigned long t=pulseIn(ECHO,HIGH,25000);
-  if(t==0)return -1;
-  float d=t*0.0343f/2;
-  return (d&gt;=2 &amp;&amp; d&lt;=400)?d:-1;
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: из расстояния вниз оценить высоту и принять класс только в пределах допуска.
+// Датчик смотрит ВНИЗ из неподвижной точки. Моторы не включаем.
+
+// HC-SR04: +5 В от X20, общий GND. XS2 замкнута, XS1 разомкнута.
+// Echo идёт через делитель платы: нельзя подавать 5 В прямо на GPIO Pico.
+const int TRIGGER = 8;                        // GP8 / X15.5: выход запуска датчика.
+const int ECHO = 9;                           // GP9 / X15.6: вход импульса Echo после делителя.
+const unsigned long ECHO_TIMEOUT_US = 25000;  // Предельное ожидание, мкс.
+
+void beginUltrasonic() {
+  pinMode(TRIGGER, OUTPUT);
+  digitalWrite(TRIGGER, LOW);
+  pinMode(ECHO, INPUT);
 }
-const bool CALIBRATED=false;
-const float EMPTY_DISTANCE_CM=35.0f,H=5.0f,TOL=1.5f; // только пример
-float medianDistance(){float a[5];bool ok=true;
-  for(int i=0;i&lt;5;i++){a[i]=distanceCM();if(a[i]&lt;0)ok=false;delay(65);}if(!ok)return -1;
-  for(int i=1;i&lt;5;i++){float v=a[i];int j=i;while(j&gt;0&amp;&amp;a[j-1]&gt;v){a[j]=a[j-1];j--;}a[j]=v;}return a[2];}
-int classify(float d){if(!CALIBRATED||d&lt;0)return -1;float h=EMPTY_DISTANCE_CM-d;int best=-1;float err=TOL;
-  for(int k=0;k&lt;=3;k++){float e=abs(h-k*H);if(e&lt;=err){err=e;best=k;}}return best;}
-void setup(){Serial.begin(115200);initUS();}
-void loop(){float d=medianDistance();Serial.print(d,1);Serial.print(' ');Serial.println(classify(d));delay(200);}
+
+float distanceCm() {
+  digitalWrite(TRIGGER, LOW);
+  delayMicroseconds(3);
+  digitalWrite(TRIGGER, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIGGER, LOW);
+
+  unsigned long durationUs = pulseIn(ECHO, HIGH, ECHO_TIMEOUT_US);
+  if (durationUs == 0) {
+    return -1;  // Тайм-аут: расстояние неизвестно, а не равно нулю.
+  }
+  // 0.0343 см/мкс — скорость звука; путь до цели и обратно делим на 2.
+  float distance = durationUs * 0.0343f / 2;
+  if (distance &lt; 2 || distance &gt; 400) {
+    return -1;  // За пределами принятого рабочего диапазона датчика.
+  }
+  return distance;
+}
+
+// Учебная геометрия. Измерьте свои значения перед опытом.
+const float EMPTY_DISTANCE_CM = 35;  // От датчика до пустого поля, см.
+const float BLOCK_HEIGHT_CM = 5;     // Высота одного кубика, см.
+const float TOLERANCE_CM = 1.5f;     // Допустимое отличие от класса, см.
+const int MAX_BLOCKS = 3;
+const int SAMPLES = 5;
+
+float medianDistanceCm() {
+  float sorted[SAMPLES];
+  bool allValid = true;
+  for (int index = 0; index &lt; SAMPLES; index++) {
+    sorted[index] = distanceCm();
+    if (sorted[index] &lt; 0) {
+      allValid = false;
+    }
+    delay(65);
+  }
+  if (!allValid) {
+    return -1;  // В этом опыте требуем все пять достоверных измерений.
+  }
+  for (int pass = 0; pass &lt; SAMPLES - 1; pass++) {
+    for (int index = 0; index &lt; SAMPLES - 1 - pass; index++) {
+      if (sorted[index] &gt; sorted[index + 1]) {
+        float saved = sorted[index];
+        sorted[index] = sorted[index + 1];
+        sorted[index + 1] = saved;
+      }
+    }
+  }
+  return sorted[SAMPLES / 2];
+}
+
+int classify(float distance) {
+  if (distance &lt; 0) {
+    return -1;
+  }
+  // Только для взгляда вниз: было до пола 35 см, стало до верха 30 — высота 5.
+  float heightCm = EMPTY_DISTANCE_CM - distance;
+  int bestClass = -1;
+  float bestErrorCm = TOLERANCE_CM;
+  for (int blocks = 0; blocks &lt;= MAX_BLOCKS; blocks++) {
+    float expectedCm = blocks * BLOCK_HEIGHT_CM;
+    // Близость проверяем в сантиметрах. Не выбираем класс вне допуска,
+    // даже если среди остальных этот оказался самым близким.
+    float errorCm = abs(heightCm - expectedCm);
+    if (errorCm &lt;= bestErrorCm) {
+      bestErrorCm = errorCm;
+      bestClass = blocks;
+    }
+  }
+  return bestClass;  // 0..3 кубика, либо -1: класс не определён.
+}
+
+void setup() {
+  Serial.begin(115200);
+  beginUltrasonic();
+}
+
+void loop() {
+  float distance = medianDistanceCm();
+  int blocks = classify(distance);
+  Serial.print(&quot;Distance cm: &quot;);
+  Serial.print(distance, 1);
+  if (blocks &lt; 0) {
+    Serial.println(&quot;; class unknown&quot;);
+  } else {
+    Serial.print(&quot;; blocks: &quot;);
+    Serial.println(blocks);
+  }
+  delay(200);
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>Подставьте пустую зону, одиночный кубик, две и три детали. Проведите минимум десять измерений каждого класса, смещая объект в пределах разрешённой зоны. Запишите таблицу фактических и распознанных классов, включая «неизвестно». Если распределения перекрываются, измените геометрию датчика, а не только допуск. Проверьте, что предметы не попадают в мёртвую зону.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Предложите метод оценки ширины объекта боковым датчиком во время медленного движения: ширина вдоль маршрута примерно равна разности энкодерных путей между входом и выходом из области обнаружения. Оцените влияние размера луча и задержки измерений.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p><code>medianDistanceCm()</code> заполняет массив из пяти элементов и запоминает, были ли пропуски. При корректном наборе сортирует числа соседними обменами и возвращает среднее по порядку, не среднее арифметическое.</p>
+<p>В <code>classify()</code> <code>bestClass</code> начинается с −1. Это значит, что подходящего класса ещё нет. <code>bestErrorCm</code> сначала равен допуску. Цикл перебирает 0–3 кубика, вычисляет ожидаемую высоту и модуль ошибки. Только подходящий кандидат заменяет прежний; неподходящие не превращаются в ответ.</p>
+<p>В <code>loop()</code> результат медианы сохраняется в <code>distance</code>, результат классификации — в <code>blocks</code>. Проверяем <code>blocks &lt; 0</code> и печатаем <code>class unknown</code>, чтобы отсутствие класса не выглядело как «пусто». Класс 0 — отдельный достоверный результат.</p>
+<p>Код не перемещает робота и не доказывает положение предмета под лучом. Для объединённой задачи обследование нужно выполнять в воспроизводимой точке и только после остановки.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Закрепите датчик над пустой зоной, проверьте рабочий диапазон и измерьте <code>EMPTY_DISTANCE_CM</code>.</li>
+<li>Измерьте высоту одного кубика и подставьте её. Проверьте расстояния до башен всех ожидаемых высот.</li>
+<li>Для пустого поля и 1, 2, 3 кубиков выполните минимум десять определений. Записывайте правильные, ошибочные и неизвестные ответы отдельно.</li>
+<li>Немного смещайте предмет внутри разрешённой зоны. Если классы путаются при смещении, исследуйте луч и фон, а не только увеличивайте допуск.</li>
+<li>Уберите цель или создайте недостоверное отражение. Программа не должна выдавать «ноль кубиков» вместо неизвестности.</li>
+</ol>
+<p>Если диапазоны классов перекрываются, большой допуск лишь скрывает проблему. Измените геометрию, датчик или метод измерения.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Составьте таблицу фактический класс → распознанный класс и объясните самые частые ошибки. Затем предложите боковой способ оценки ширины: измерять энкодерный путь между входом и выходом предмета из зоны датчика. Учтите размер луча и задержку обнаружения.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

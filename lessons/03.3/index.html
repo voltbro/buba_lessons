@@ -1,70 +1,250 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.3 — Распознавание и подсчёт поперечной разметки</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../03.2/index.html">← 03.2</a><a href="../03.4/index.html">03.4 →</a></nav><h1>Урок 03.3. Распознавание и подсчёт поперечной разметки</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Поперечная метка часто обозначает зону контроля или перекрёсток. Нам нужно зарегистрировать событие один раз, даже если робот некоторое время находится на полосе. Это отдельная задача от обычного следования по линии.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Используйте двухдатчиковую конфигурацию 03.2. На учебном поле поперечная полоса пересекает основную линию и достаточно широка, чтобы оба датчика одновременно видели чёрное. В обычном положении оба датчика видят края, а не сплошное чёрное. Условие входа: qL&gt;0,75 и qR&gt;0,75. Выход: хотя бы один датчик ниже 0,45. Эти значения требуют настройки.</p>
-<p>Вводим состояние <code>inside</code>: увеличиваем счётчик только при подтверждённом переходе снаружи внутрь, затем ждём выхода. Дополнительно подтверждаем состояние тремя последовательными чтениями (примерно 30 мс). Это создаёт минимальную длительность импульса, поэтому проверьте, что при выбранной скорости метка не проходит быстрее. На узкой разметке лучше использовать меньшее число отсчётов или энкодеры.</p>
-<p>На самой метке оба показания близки к 1, поворотная поправка плохо определена. В нашем простом поле оставляем нулевую поправку, проезжаем прямо до выхода. При достижении третьей метки выключаем двигатели уже на входе. Это именно учебное конечное условие; если по заданию центр робота должен быть в зоне, потребуется измерить смещение датчиков относительно оси и при необходимости доехать.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>На линии появились поперечные полосы — метки зон. Хотим остановиться на третьей. Наивное правило «оба датчика чёрные — увеличить счёт» не работает: за время проезда одной широкой полосы цикл выполнится много раз и насчитает несколько зон.</p>
+<p>Значит, нужно считать не состояние «видим чёрное», а событие <strong>входа на новую метку</strong>. Для этого программа должна помнить, была ли она уже внутри метки. Разберём, какую память и какие условия добавить к следованию из 03.2.</p>
+<h2>2. Как будем решать</h2>
+<h3>Как отличить метку от обычной линии</h3>
+<p>Используем ту же геометрию: при обычном следовании оба датчика у краёв, а достаточно широкая поперечная полоса даёт чёрное обоим. Вход подтверждаем при <code>left &gt; 0.75 &amp;&amp; right &gt; 0.75</code>. Перед опытом нужно убедиться, что обычный участок этому условию не соответствует.</p>
+<p>Состояние <code>onCross = false</code> означает «снаружи». При подтверждённом входе меняем его на <code>true</code> и один раз увеличиваем <code>crosses</code>. Пока находимся внутри, условие входа больше не проверяется. Ждём выход: хотя бы один канал должен стать ниже 0,45.</p>
+<p>Разные пороги входа и выхода создают гистерезис. Если колеблющееся значение рядом с границей чуть изменилось, состояние не должно тут же переключаться обратно. Это та же идея памяти, что и при кнопке, но физический смысл порогов здесь относится к поверхности.</p>
+<h3>Зачем нужны три чтения</h3>
+<p>Короткая помеха может одновременно затемнить оба канала. <code>stableSamples</code> считает последовательные чтения, подтверждающие именно ожидаемый сейчас переход. Если условие прервалось, счётчик сбрасывается. После трёх чтений принимаем переход.</p>
+<p>При шаге около 10 мс это ориентировочно несколько десятков миллисекунд подтверждения, не точный аппаратный таймер. Настоящая узкая полоса при большой скорости тоже может длиться меньше этого времени и быть пропущена. Поэтому защиту от помех нельзя настраивать без проверки ширины и скорости.</p>
+<p>На самой метке оба показания почти 1 и разность мало сообщает о направлении. В этом простом поле оставляем нулевую коррекцию и едем прямо. После третьего подтверждённого входа сразу прекращаем подачу команды. Датчики находятся впереди оси, поэтому это ещё не остановка центра робота точно в центре зоны.</p>
 <p><img src="assets/principle.svg" alt="Поперечная линия и два датчика" /></p>
-<p>Пример автономный: в папке скетча находится один <code>.ino</code>. В начале файла оставлены учебные знаки приводов и, где необходимо, геометрические параметры. Сначала выполните проверки 01.3 и 01.4, затем внесите свои значения и только после этого установите <code>CONFIRMED=true</code>. Старт — после нажатия и отпускания SB1 (GP12); до старта моторы выключены. По завершении или тайм-ауту они отключаются. Это остановка выбегом: оставьте запас свободного пространства и держите выключатель доступным.</p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Счётчик меток с гистерезисом</h3>
 <p><a href="code/cross_count/cross_count.ino">Скачать скетч <code>cross_count.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">// Учебная привязка X1 = левый, X2 = правый. Проверьте на подставке.
-const int L1=10, L2=11, R1=14, R2=15;
-const int MOTOR_L_SIGN=1, MOTOR_R_SIGN=-1; // заменить по тесту 01.3
-const bool CONFIRMED=false; // true только после проверки знаков и монтажа
-void motor(int a,int b,int u) {
-  u=constrain(u,-255,255);
-  if(u&gt;=0){analogWrite(b,0);analogWrite(a,u);}
-  else {analogWrite(a,0);analogWrite(b,-u);}
-}
-void drive(int l,int r){motor(L1,L2,l*MOTOR_L_SIGN);motor(R1,R2,r*MOTOR_R_SIGN);}
-void stopDrive(){drive(0,0);} // выбег, не мгновенная остановка
-void initDrive(){
-  const int pins[]={L1,L2,R1,R2}; for(int p: pins){pinMode(p,OUTPUT);digitalWrite(p,LOW);}
-  analogWriteRange(255); analogWriteFreq(20000);
-  stopDrive();
-}
-const int START_PIN=12;
-void waitStart(){
-  pinMode(START_PIN,INPUT_PULLDOWN);
-  while(digitalRead(START_PIN))delay(10);
-  while(!digitalRead(START_PIN))delay(10);
-  delay(35);
-  while(digitalRead(START_PIN))delay(10);
-  delay(100);
-}
-const int LINE_L=26, LINE_R=27;
-// Калибровка датчиков: внесите средние белого и чёрного из 01.6.
-const int WL=800, BL=3200, WR=800, BR=3200;
-float darkness(int raw,int white,int black){
-  if(abs(black-white)&lt;100)return 0; // непригодная калибровка
-  return constrain(float(raw-white)/(black-white),0.0f,1.0f);
-}
-float leftDark(){return darkness(analogRead(LINE_L),WL,BL);}
-float rightDark(){return darkness(analogRead(LINE_R),WR,BR);}
-bool lineCalOK(){return abs(BL-WL)&gt;=100 &amp;&amp; abs(BR-WR)&gt;=100;}
-void setup(){
-  Serial.begin(115200);initDrive();
-  analogReadResolution(12);if(!lineCalOK())return;if(!CONFIRMED){Serial.println(&quot;Check configuration first&quot;);return;} waitStart();
-  bool inside=false;int stable=0,count=0;unsigned long t0=millis(),lastSeen=t0;
-  while(millis()-t0&lt;10000){float l=leftDark(),r=rightDark();unsigned long now=millis();
-    if(l&gt;0.10f||r&gt;0.10f)lastSeen=now;if(now-lastSeen&gt;250)break;
-    bool transition=inside?(l&lt;0.45f||r&lt;0.45f):(l&gt;0.75f&amp;&amp;r&gt;0.75f);
-    stable=transition?stable+1:0;
-    if(stable&gt;=3){inside=!inside;stable=0;if(inside){count++;Serial.println(count);if(count==3)break;}}
-    int c=inside?0:constrain(int(100*(l-r)),-80,80);drive(80-c,80+c);delay(10);
-  }stopDrive();
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: считать подтверждённые входы на метки, не повторяя счёт внутри одной полосы.
+// Плата 5.2.1G: X1 — левый мотор, X2 — правый, через драйверы DRV8870.
+// Сначала проверьте направления на подставке по уроку 01.3.
+// «Прямое» относится к входам драйвера; движение робота вперёд задают знаки ниже.
+const int LEFT_IN1 = 10;  // GP10: HIGH/ШИМ включает левый мотор в прямом направлении; LEFT_IN2 = LOW.
+const int LEFT_IN2 = 11;  // GP11: HIGH/ШИМ включает левый мотор в обратном направлении; LEFT_IN1 = LOW.
+const int RIGHT_IN1 = 14;  // GP14: HIGH/ШИМ включает правый мотор в прямом направлении; RIGHT_IN2 = LOW.
+const int RIGHT_IN2 = 15;  // GP15: HIGH/ШИМ включает правый мотор в обратном направлении; RIGHT_IN1 = LOW.
+const int MOTOR_LEFT_SIGN = 1;    // 1: вперёд через IN1; -1: через IN2.
+const int MOTOR_RIGHT_SIGN = -1;  // Замените по результату 01.3.
+const int PWM_MAX = 255;  // Диапазон по умолчанию; здесь ограничиваем команды.
+const int PWM_HZ = 20000;         // Частота ШИМ, Гц.
+
+// Знак команды задаёт направление, модуль — заполнение ШИМ, не скорость.
+void setMotor(int input1, int input2, int command) {
+  // input1/input2 — два входа одного драйвера, command — знаковая команда.
+  // Ограничиваем модуль: команда 300 не должна означать заполнение выше 100%.
+  command = constrain(command, -PWM_MAX, PWM_MAX);
+  if (command &gt;= 0) {
+    // Сначала выключаем противоположный вход, затем задаём нужное заполнение.
+    analogWrite(input2, 0);
+    analogWrite(input1, command);
+  } else {
+    analogWrite(input1, 0);
+    analogWrite(input2, -command);
+  }
 }
 
-void loop(){delay(100);}
+// Положительные команды — движение колёс вперёд после настройки знаков.
+void setMotors(int leftCommand, int rightCommand) {
+  // Знаки связывают электрическое направление со словом «вперёд» для робота.
+  // Например, при знаке -1 команда +100 становится -100: ШИМ идёт на IN2.
+  setMotor(LEFT_IN1, LEFT_IN2, leftCommand * MOTOR_LEFT_SIGN);
+  setMotor(RIGHT_IN1, RIGHT_IN2, rightCommand * MOTOR_RIGHT_SIGN);
+}
+
+void stopMotors() {
+  // Нулевой ШИМ на всех четырёх входах: оба двигателя выключены, выбег.
+  analogWrite(LEFT_IN1, 0);
+  analogWrite(LEFT_IN2, 0);
+  analogWrite(RIGHT_IN1, 0);
+  analogWrite(RIGHT_IN2, 0);
+}
+
+void beginMotors() {
+  pinMode(LEFT_IN1, OUTPUT);
+  pinMode(LEFT_IN2, OUTPUT);
+  pinMode(RIGHT_IN1, OUTPUT);
+  pinMode(RIGHT_IN2, OUTPUT);
+  digitalWrite(LEFT_IN1, LOW);
+  digitalWrite(LEFT_IN2, LOW);
+  digitalWrite(RIGHT_IN1, LOW);
+  digitalWrite(RIGHT_IN2, LOW);
+  // По умолчанию ШИМ 1 кГц; здесь меняем частоту на выбранные 20 кГц.
+  analogWriteFreq(PWM_HZ);
+}
+
+// SW1/SB1 — пуск, SW2/SB2 — остановка. Нажатая кнопка даёт HIGH.
+const int START_BUTTON = 12;  // GP12: нажмите SW1/SB1, чтобы начать опыт.
+const int STOP_BUTTON = 13;   // GP13: нажмите SW2/SB2, чтобы прекратить опыт.
+
+bool stopRequested() {
+  return digitalRead(STOP_BUTTON) == HIGH;
+}
+
+// Пауза с опросом SW2. false означает, что опыт нужно прекратить.
+bool pauseMs(unsigned long durationMs) {
+  // Запоминаем начало; затем считаем прошедшее время, а не число проходов.
+  // Здесь только ожидание с проверкой кнопки; вызывающий код выключает моторы.
+  unsigned long startedMs = millis();
+  while (millis() - startedMs &lt; durationMs) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(5);
+  }
+  return true;
+}
+
+// Начинаем сразу после нажатия SW1; SW2 может отменить запуск.
+bool waitForStart() {
+  pinMode(START_BUTTON, INPUT);  // Внешние цепи кнопок уже есть на плате.
+  pinMode(STOP_BUTTON, INPUT);
+  Serial.println(&quot;SW1: start; SW2: stop&quot;);
+  while (digitalRead(START_BUTTON) == LOW) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(10);
+  }
+  return !stopRequested();  // При одновременном нажатии приоритет у SW2.
+}
+
+// Аналоговые OUT датчиков линии; общий GND, сигнал только 0..3.3 В.
+const int LINE_LEFT = 27;   // GP27 / A1 / X6.2: левый датчик.
+const int LINE_RIGHT = 28;  // GP28 / A2 / X6.1: правый датчик.
+// Условные отсчёты ADC. Замените средними из урока 01.6.
+const int WHITE_LEFT = 800;    // Левый датчик над белым.
+const int BLACK_LEFT = 3200;   // Левый датчик над чёрным.
+const int WHITE_RIGHT = 800;   // Правый датчик над белым.
+const int BLACK_RIGHT = 3200;  // Правый датчик над чёрным.
+const int MIN_CONTRAST = 100;  // Минимальная разность чёрного и белого, ADC.
+
+// 0 — белое, 1 — чёрное. Работает и при black &lt; white.
+float blackLevel(int raw, int white, int black) {
+  // raw-white — разность с белым; black-white — весь калибровочный промежуток.
+  // При raw=2000, white=800, black=3200: 1200/2400 = 0.5.
+  // float(...) нужен ДО деления, иначе два int отбросят дробную часть.
+  // Вызываем только после проверки контраста: знаменатель не должен быть нулём.
+  float value = float(raw - white) / (black - white);
+  // Значения ниже 0 заменяем на 0, выше 1 — на 1; середину не меняем.
+  return constrain(value, 0.0f, 1.0f);
+}
+
+bool lineCalibrationOK() {
+  bool leftOK = abs(BLACK_LEFT - WHITE_LEFT) &gt;= MIN_CONTRAST;
+  bool rightOK = abs(BLACK_RIGHT - WHITE_RIGHT) &gt;= MIN_CONTRAST;
+  return leftOK &amp;&amp; rightOK;
+}
+
+float leftBlackLevel() {
+  int raw = analogRead(LINE_LEFT);
+  return blackLevel(raw, WHITE_LEFT, BLACK_LEFT);
+}
+
+float rightBlackLevel() {
+  int raw = analogRead(LINE_RIGHT);
+  return blackLevel(raw, WHITE_RIGHT, BLACK_RIGHT);
+}
+
+const int BASE_COMMAND = 80;
+const float LINE_GAIN = 100;
+const int TARGET_CROSSES = 3;   // Остановиться на входе в третью метку.
+const int CONFIRM_SAMPLES = 3;  // Подтверждение перехода: три чтения подряд.
+const unsigned long RUN_MS = 10000;
+const unsigned long LOST_LINE_MS = 250;
+
+void setup() {
+  Serial.begin(115200);
+  beginMotors();
+  // По умолчанию ADC возвращает 0..1023 (10 бит).
+  // Выбираем 12 бит: 0..4095, как при калибровке в уроке 01.6.
+  analogReadResolution(12);
+  if (!lineCalibrationOK()) {
+    Serial.println(&quot;Low contrast: repeat calibration in lesson 01.6&quot;);
+    return;
+  }
+  if (!waitForStart()) {
+    return;
+  }
+
+  bool onCross = false;
+  int stableSamples = 0;
+  int crosses = 0;
+  unsigned long startedMs = millis();
+  unsigned long lastSeenMs = startedMs;
+
+  while (millis() - startedMs &lt; RUN_MS &amp;&amp; !stopRequested()) {
+    float left = leftBlackLevel();
+    float right = rightBlackLevel();
+    unsigned long nowMs = millis();
+    if (left &gt; 0.10f || right &gt; 0.10f) {
+      lastSeenMs = nowMs;
+    }
+    if (nowMs - lastSeenMs &gt; LOST_LINE_MS) {
+      break;
+    }
+
+    // Вне полосы ждём вход, внутри — выход. Одну и ту же полосу повторно
+    // не считаем, пока не подтвердили, что уже выехали с неё.
+    bool transition;
+    if (onCross) {
+      transition = left &lt; 0.45f || right &lt; 0.45f;  // Условие выхода с метки.
+    } else {
+      transition = left &gt; 0.75f &amp;&amp; right &gt; 0.75f;  // Условие входа на метку.
+    }
+    if (transition) {
+      stableSamples++;
+    } else {
+      stableSamples = 0;
+    }
+    if (stableSamples &gt;= CONFIRM_SAMPLES) {
+      onCross = !onCross;
+      stableSamples = 0;
+      if (onCross) {
+        crosses++;
+        if (crosses &gt;= TARGET_CROSSES) {
+          break;
+        }
+      }
+    }
+
+    int correction = 0;  // На самой поперечной полосе проезжаем прямо.
+    if (!onCross) {
+      correction = int(LINE_GAIN * (left - right));
+      correction = constrain(correction, -BASE_COMMAND, BASE_COMMAND);
+    }
+    setMotors(BASE_COMMAND - correction, BASE_COMMAND + correction);
+    if (!pauseMs(10)) {
+      break;
+    }
+  }
+  stopMotors();
+  Serial.print(&quot;Stopped. Crosses: &quot;);  // Печатаем после остановки.
+  Serial.println(crosses);
+}
+
+void loop() {
+  // Опыт выполняется один раз в setup(). Для повторения перезапустите плату.
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>Сначала медленно проведите робота вручную через одну метку и наблюдайте значения q. Проверьте, что обычная линия не удовлетворяет условию входа. Затем выполните заезд с тремя метками. Первая должна быть засчитана только после старта; начинайте вне метки. Если счётчик пропускает полосы, уменьшите скорость или порог подтверждения. Если считает одну дважды, проверьте гистерезис, шум и взаимное расположение датчиков.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Измените ширину одной метки и расстояние между двумя. Измерьте минимальную ширину, при которой событие устойчиво распознаётся на вашей скорости. Добавьте отдельный режим «пропустить N меток, остановиться на N+1».</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p>В начале <code>crosses = 0</code>, <code>onCross = false</code>, то есть старт должен находиться вне метки. Внутри цикла сначала проверяется, не потеряна ли основная линия, затем выбирается условие перехода по текущему <code>onCross</code>.</p>
+<p><code>transition</code> — не новое состояние, а ответ «выполняется ли сейчас нужное условие входа или выхода». Только после <code>CONFIRM_SAMPLES</code> меняем <code>onCross</code>. Операция <code>!onCross</code> переводит false в true или наоборот.</p>
+<p>Счёт увеличивается лишь в ветке нового true. Подтверждённый выход только разрешает считать следующую полосу. Когда достигли <code>TARGET_CROSSES</code>, <code>break</code> завершает цикл; ниже него стоят остановка и печать результата. Вывод после остановки не задерживает быстрый подсчёт во время движения.</p>
+<p>Остальные ограничения остаются: SW2, потеря линии и общий предел 10 с. Если программа остановилась раньше третьей метки, по одному числу счётчика нельзя автоматически заключить, что сработала именно цель.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Проведите робота руками через полосу и наблюдайте нормализованные значения диагностическим скетчем. Подтвердите различие обычной линии и метки.</li>
+<li>Для моторного опыта начинайте вне метки. Разместите три полосы с известными промежутками.</li>
+<li>Сравните фактическое число пересечённых полос и итоговый счёт. Широкая полоса должна считаться один раз.</li>
+<li>Уменьшите ширину одной полосы либо увеличьте скорость и найдите границу пропусков. Меняйте только один фактор.</li>
+<li>При двойном счёте исследуйте ложные выходы, шум и пороги. При пропуске — время подтверждения и длительность реального сигнала.</li>
+</ol>
+<p>Если по условию центр корпуса должен попасть в зону, измерьте расстояние от датчиков до оси и отдельно спланируйте доезд. Не объявляйте это выполненным только по счётчику входов.</p>
+<h2>5. Самостоятельная работа</h2>
+<p>Добавьте режим «пропустить N меток и остановиться на следующей». Сначала запишите, в какой момент меняются счётчик и состояние, затем реализуйте. Для двух близких полос проверьте, достаточно ли между ними места и времени для подтверждённого выхода.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>

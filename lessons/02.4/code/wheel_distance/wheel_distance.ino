@@ -1,33 +1,132 @@
-const int LA=2, LB=3, RA=6, RB=7;
-const int ENC_L_SIGN=1, ENC_R_SIGN=-1; // заменить по тесту 01.4
-volatile int32_t nL=0,nR=0;
-volatile uint8_t prevL=0,prevR=0;
-const int8_t Q[16]={0,1,-1,0, -1,0,0,1, 1,0,0,-1, 0,-1,1,0};
-uint8_t readAB(int a,int b){return (digitalRead(a)<<1)|digitalRead(b);}
-void irqL(){uint8_t s=readAB(LA,LB);nL+=Q[(prevL<<2)|s];prevL=s;}
-void irqR(){uint8_t s=readAB(RA,RB);nR+=Q[(prevR<<2)|s];prevR=s;}
-void initEnc(){
-  pinMode(LA,INPUT_PULLUP);pinMode(LB,INPUT_PULLUP);
-  pinMode(RA,INPUT_PULLUP);pinMode(RB,INPUT_PULLUP);
-  prevL=readAB(LA,LB);prevR=readAB(RA,RB);
-  attachInterrupt(digitalPinToInterrupt(LA),irqL,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(LB),irqL,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RA),irqR,CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RB),irqR,CHANGE);
+// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: перевести приращения энкодеров в метры; проверить масштаб по разметке.
+// Перемещайте робота руками по полу. Моторы не включаем.
+
+// Энкодеры штатных моторов: левый через X1, правый через X2.
+const int LEFT_A = 2;               // GP2: канал A левого энкодера.
+const int LEFT_B = 3;               // GP3: канал B левого энкодера.
+const int RIGHT_A = 6;              // GP6: канал A правого энкодера.
+const int RIGHT_B = 7;              // GP7: канал B правого энкодера.
+const int ENCODER_LEFT_SIGN = 1;    // Подберите в 01.4: вперёд счёт растёт.
+const int ENCODER_RIGHT_SIGN = -1;  // Это настройки примера, не измерение.
+volatile int32_t countLeft = 0;     // volatile: значение меняется в IRQ.
+volatile int32_t countRight = 0;
+volatile uint8_t previousLeftState = 0;
+volatile uint8_t previousRightState = 0;
+
+// Счёт x4: учитываем оба фронта A и B, как во всём нашем курсе.
+// Строка — прежнее состояние AB, столбец — новое: 00, 01, 10, 11.
+// +1 и -1 — шаг в разных направлениях; 0 — нет шага или неверный переход.
+const int8_t ENCODER_STEP[16] = {
+    0,
+    1,
+    -1,
+    0,  // Из 00.
+    -1,
+    0,
+    0,
+    1,  // Из 01.
+    1,
+    0,
+    0,
+    -1,  // Из 10.
+    0,
+    -1,
+    1,
+    0  // Из 11.
+};
+
+uint8_t readEncoderState(int pinA, int pinB) {
+  int channelA = digitalRead(pinA);
+  int channelB = digitalRead(pinB);
+  return channelA * 2 + channelB;  // Два бита AB как число 0..3.
 }
-void counts(int32_t &l,int32_t &r){
-  noInterrupts();l=nL;r=nR;interrupts();
-  l*=ENC_L_SIGN;r*=ENC_R_SIGN;
+
+// В прерываниях только читаем входы и обновляем счётчики.
+void leftEncoderEdge() {
+  uint8_t state = readEncoderState(LEFT_A, LEFT_B);
+  // В каждой строке таблицы четыре варианта нового состояния.
+  // Было 00 (0), стало 01 (1): индекс 0*4+1=1, шаг из таблицы +1.
+  int index = previousLeftState * 4 + state;
+  countLeft += ENCODER_STEP[index];
+  previousLeftState = state;
 }
-// Параметры колёс: внесите результаты калибровки перед CONFIRMED=true.
-const float NL=1000, NR=1000; // отсчётов за оборот колеса, x4
-const float DL=0.063f, DR=0.063f; // эффективные диаметры, м
-const float B=0.140f; // эффективная колея, м
-const float PI_F=3.14159265f;
-float mL(int32_t n){return PI_F*DL*n/NL;}
-float mR(int32_t n){return PI_F*DR*n/NR;}
-int32_t l0,r0;
-void setup(){Serial.begin(115200);initEnc();counts(l0,r0);}
-void loop(){int32_t l,r;counts(l,r);float sl=mL(l-l0),sr=mR(r-r0);
-  Serial.print(sl,3);Serial.print(' ');Serial.print(sr,3);Serial.print(' ');
-  Serial.println((sl+sr)/2,3);delay(100);}
+
+void rightEncoderEdge() {
+  uint8_t state = readEncoderState(RIGHT_A, RIGHT_B);
+  int index = previousRightState * 4 + state;
+  countRight += ENCODER_STEP[index];
+  previousRightState = state;
+}
+
+void beginEncoders() {
+  pinMode(LEFT_A, INPUT_PULLUP);
+  pinMode(LEFT_B, INPUT_PULLUP);
+  pinMode(RIGHT_A, INPUT_PULLUP);
+  pinMode(RIGHT_B, INPUT_PULLUP);
+  previousLeftState = readEncoderState(LEFT_A, LEFT_B);
+  previousRightState = readEncoderState(RIGHT_A, RIGHT_B);
+  attachInterrupt(digitalPinToInterrupt(LEFT_A), leftEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(LEFT_B), leftEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_A), rightEncoderEdge, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(RIGHT_B), rightEncoderEdge, CHANGE);
+}
+
+// int32_t& — ссылка: при readEncoders(left, right) присваивания внутри
+// функции меняют именно переданные переменные, а не отдельные копии.
+// Два результата сохраняются через параметры, поэтому сама функция void.
+void readEncoders(int32_t& left, int32_t& right) {
+  noInterrupts();  // Копируем пару без вмешательства IRQ. Только одно ядро.
+  left = countLeft;
+  right = countRight;
+  interrupts();  // Печать и расчёты выполняем после разрешения IRQ.
+  left *= ENCODER_LEFT_SIGN;
+  right *= ENCODER_RIGHT_SIGN;
+}
+
+// УЧЕБНЫЕ ЧИСЛА. Замените результатами измерений из 01.4 и 02.4.
+// Не подставляйте сюда число отсчётов x1: наш декодер считает x4.
+const float TICKS_LEFT = 1000;          // Отсчётов x4 за оборот левого колеса.
+const float TICKS_RIGHT = 1000;         // Отсчётов x4 за оборот правого колеса.
+const float DIAMETER_LEFT_M = 0.063f;   // Эффективный диаметр слева, м.
+const float DIAMETER_RIGHT_M = 0.063f;  // Эффективный диаметр справа, м.
+const float PI_VALUE = 3.14159265f;
+
+float leftDistanceM(int32_t ticks) {
+  // PI*диаметр — метры за оборот; ticks/N — число оборотов со знаком.
+  // Например, 500 из 1000 отсчётов при D=0.063 м дают около 0.099 м.
+  return PI_VALUE * DIAMETER_LEFT_M * ticks / TICKS_LEFT;
+}
+
+float rightDistanceM(int32_t ticks) {
+  // Для правого колеса используем его собственные диаметр и N, не левые.
+  return PI_VALUE * DIAMETER_RIGHT_M * ticks / TICKS_RIGHT;
+}
+
+int32_t startLeft = 0;
+int32_t startRight = 0;
+
+void setup() {
+  Serial.begin(115200);
+  beginEncoders();
+  readEncoders(startLeft, startRight);  // Отсюда начинаем измерять путь.
+}
+
+void loop() {
+  int32_t left;
+  int32_t right;
+  readEncoders(left, right);
+  float pathLeftM = leftDistanceM(left - startLeft);
+  float pathRightM = rightDistanceM(right - startRight);
+  // При развороте пути противоположны: среднее около нуля, хотя колёса движутся.
+  // Это знаковый путь середины оси, не её координаты x/y на поле.
+  float pathCenterM = (pathLeftM + pathRightM) / 2;
+
+  Serial.print("L m: ");
+  Serial.print(pathLeftM, 3);
+  Serial.print(" R m: ");
+  Serial.print(pathRightM, 3);
+  Serial.print(" Center m: ");
+  Serial.println(pathCenterM, 3);
+  delay(100);
+}

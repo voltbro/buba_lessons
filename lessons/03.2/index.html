@@ -1,69 +1,217 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>03.2 — Следование по линии с двумя датчиками</title><style>:root{color-scheme:light;--ink:#203142;--accent:#155b82}*{box-sizing:border-box}body{margin:0;background:#f1f5f7;color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:980px;background:white;margin:26px auto;padding:36px 48px;box-shadow:0 2px 14px #0001}nav{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;border-bottom:1px solid #d5e0e6;padding-bottom:12px}a{color:var(--accent);overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:23px;border-bottom:1px solid #d5e0e6;padding-bottom:6px;margin-top:30px}h3{font-size:19px}img{max-width:100%;height:auto;display:block;margin:20px auto}pre{background:#edf3f6;padding:14px;overflow:auto;line-height:1.45;font-size:13px;border-left:3px solid #769eaf}code{font-family:Consolas,monospace;font-size:.94em}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}td,th{border:1px solid #d2dce2;padding:8px;vertical-align:top}th{background:#e8f0f3;text-align:left}blockquote{border-left:3px solid #ba8c39;margin-left:0;padding:4px 14px;background:#fff9ed}footer{margin-top:32px;border-top:1px solid #d5e0e6;padding-top:12px;color:#526373;font-size:13px}@media(max-width:650px){main{margin:0;padding:20px}table{display:block;overflow:auto}}@media print{body{background:white}main{box-shadow:none;padding:0;margin:0}nav{display:none}pre{white-space:pre-wrap}img{max-height:180mm}}
 </style></head><body><main><nav><a href="../../index.html">Оглавление</a><a href="lesson.md">Markdown</a><a href="../03.1/index.html">← 03.1</a><a href="../03.3/index.html">03.3 →</a></nav><h1>Урок 03.2. Следование по линии с двумя датчиками</h1>
 <p>ВсОШ по робототехнике, сезон 2026/27.</p>
-<p>Два датчика позволяют построить симметричный регулятор. При одинаковых показаниях робот не получает поворотной поправки, а разность помогает определить, в какую сторону сместилась линия.</p>
-<h2>1. Что потребуется и как это работает</h2>
-<p>Установите левый датчик GP26 и правый GP27 перед осью колёс. Расстояние между ними подберите так, чтобы при движении по центру оба видели края полосы и имели близкие промежуточные значения. Если оба датчика на белом при любом небольшом смещении, возникает мёртвая зона; если оба полностью на чёрном, разность также неинформативна. Используйте калибровку 01.6 для каждого канала.</p>
-<p>При смещении линии влево левый датчик получает большее затемнение, чем правый. Ошибка e=qL−qR должна дать левый поворот: uL=base−c, uR=base+c. В простом случае c=Kp·e. Ограничиваем c так, чтобы команды оставались неотрицательными. Это сознательно исключает разворот на месте для поиска линии.</p>
-<p>Пара qL≈qR≈0 может означать отсутствие линии, пара ≈1 — поперечную разметку или очень широкую полосу. Не трактуем эти состояния одинаково: в примере длительное отсутствие линии останавливает робота, а поперечные метки будем учитывать в 03.3. Фильтрация сильного шума возможна, но запаздывание особенно чувствительно на быстрых поворотах.</p>
+<h2>1. Какую задачу решаем</h2>
+<p>Один датчик в 03.1 поддерживал выбранный край. Теперь хотим вести робот симметрично относительно линии, сравнивая два канала. Если линия смещается к левому датчику, нужен левый поворот; если к правому — правый.</p>
+<p>Два датчика сами по себе не гарантируют информативное измерение. Если узкая линия целиком между ними, при небольших смещениях оба могут видеть только белое. Тогда одинаковые нули не отличают «идеальный центр» от «линии нет». Поэтому сначала подберём геометрию, затем формулу.</p>
+<h2>2. Как будем решать</h2>
+<h3>Как поставить датчики</h3>
+<p>Левый подключён к GP27, правый к GP28. Они находятся перед осью и у краёв чёрной полосы так, чтобы небольшое смещение меняло их затемнение. В центре нужны близкие <strong>промежуточные</strong> значения, а не две насыщенные крайности. Ширину линии, расстояние и высоту датчиков проверяем вместе.</p>
+<p>Каждый канал нормализуем по своим четырём опорам из 01.6. Если сравнивать сырые ADC, различие компонентов можно ошибочно принять за смещение линии.</p>
+<h3>Как разность задаёт поворот</h3>
+<p>Ошибка <code>left - right</code>. При left=0,75 и right=0,25 получаем +0,5. При усилении 100 поправка 50. База 85 даёт левую команду 35, правую 135 — поворот влево, к большей черноте слева.</p>
+<p>При обратной паре 0,25 и 0,75 поправка −50, команды 135 и 35: поворот вправо. При одинаковых показаниях поправка ноль. Это ещё не доказательство правильного положения: две единицы на поперечной полосе тоже равны, но означают другую ситуацию.</p>
+<p>Поправка ограничена ±85, чтобы этот первый алгоритм ехал только вперёд или останавливал одно колесо. Поиск линии разворотом здесь не реализован.</p>
+<h3>Что считаем потерей линии</h3>
+<p>Если хотя бы один канал выше 0,1, обновляем время последнего наблюдения. Если оба дольше 250 мс остаются ниже, завершаем движение. Отдельный предел времени 6 с ограничивает опыт. Такая проверка работает только при выбранной геометрии: широкая белая мёртвая зона при нормальном центре вызвала бы ложную остановку.</p>
 <p><img src="assets/principle.svg" alt="Два датчика на границах линии" /></p>
-<p>Пример автономный: в папке скетча находится один <code>.ino</code>. В начале файла оставлены учебные знаки приводов и, где необходимо, геометрические параметры. Сначала выполните проверки 01.3 и 01.4, затем внесите свои значения и только после этого установите <code>CONFIRMED=true</code>. Старт — после нажатия и отпускания SB1 (GP12); до старта моторы выключены. По завершении или тайм-ауту они отключаются. Это остановка выбегом: оставьте запас свободного пространства и держите выключатель доступным.</p>
-<h2>2. Пример программы</h2>
+<h2>3. Программа и её разбор</h2>
 <h3>Симметричный P-регулятор</h3>
 <p><a href="code/line_two/line_two.ino">Скачать скетч <code>line_two.ino</code></a>. Откройте его в Arduino IDE с выбранной платой из урока 01.1.</p>
-<pre><code class="language-cpp">// Учебная привязка X1 = левый, X2 = правый. Проверьте на подставке.
-const int L1=10, L2=11, R1=14, R2=15;
-const int MOTOR_L_SIGN=1, MOTOR_R_SIGN=-1; // заменить по тесту 01.3
-const bool CONFIRMED=false; // true только после проверки знаков и монтажа
-void motor(int a,int b,int u) {
-  u=constrain(u,-255,255);
-  if(u&gt;=0){analogWrite(b,0);analogWrite(a,u);}
-  else {analogWrite(a,0);analogWrite(b,-u);}
-}
-void drive(int l,int r){motor(L1,L2,l*MOTOR_L_SIGN);motor(R1,R2,r*MOTOR_R_SIGN);}
-void stopDrive(){drive(0,0);} // выбег, не мгновенная остановка
-void initDrive(){
-  const int pins[]={L1,L2,R1,R2}; for(int p: pins){pinMode(p,OUTPUT);digitalWrite(p,LOW);}
-  analogWriteRange(255); analogWriteFreq(20000);
-  stopDrive();
-}
-const int START_PIN=12;
-void waitStart(){
-  pinMode(START_PIN,INPUT_PULLDOWN);
-  while(digitalRead(START_PIN))delay(10);
-  while(!digitalRead(START_PIN))delay(10);
-  delay(35);
-  while(digitalRead(START_PIN))delay(10);
-  delay(100);
-}
-const int LINE_L=26, LINE_R=27;
-// Калибровка датчиков: внесите средние белого и чёрного из 01.6.
-const int WL=800, BL=3200, WR=800, BR=3200;
-float darkness(int raw,int white,int black){
-  if(abs(black-white)&lt;100)return 0; // непригодная калибровка
-  return constrain(float(raw-white)/(black-white),0.0f,1.0f);
-}
-float leftDark(){return darkness(analogRead(LINE_L),WL,BL);}
-float rightDark(){return darkness(analogRead(LINE_R),WR,BR);}
-bool lineCalOK(){return abs(BL-WL)&gt;=100 &amp;&amp; abs(BR-WR)&gt;=100;}
-void setup(){
-  Serial.begin(115200);initDrive();
-  analogReadResolution(12);if(!lineCalOK())return;if(!CONFIRMED){Serial.println(&quot;Check configuration first&quot;);return;} waitStart();
-  const int BASE=85;const float KP=100;
-  unsigned long t0=millis(),lastSeen=t0;
-  while(millis()-t0&lt;6000){float l=leftDark(),r=rightDark();unsigned long now=millis();
-    if(l&gt;0.10f||r&gt;0.10f)lastSeen=now;
-    if(now-lastSeen&gt;250)break;
-    int c=constrain(int(KP*(l-r)),-BASE,BASE);drive(BASE-c,BASE+c);delay(10);
-  }stopDrive();
+<pre><code class="language-cpp">// Pico / Pico 2, Arduino-Pico Earle Philhower. Монитор порта: 115200 бод.
+// Задача опыта: по разности двух нормализованных показаний выбирать направление поворота.
+// Плата 5.2.1G: X1 — левый мотор, X2 — правый, через драйверы DRV8870.
+// Сначала проверьте направления на подставке по уроку 01.3.
+// «Прямое» относится к входам драйвера; движение робота вперёд задают знаки ниже.
+const int LEFT_IN1 = 10;  // GP10: HIGH/ШИМ включает левый мотор в прямом направлении; LEFT_IN2 = LOW.
+const int LEFT_IN2 = 11;  // GP11: HIGH/ШИМ включает левый мотор в обратном направлении; LEFT_IN1 = LOW.
+const int RIGHT_IN1 = 14;  // GP14: HIGH/ШИМ включает правый мотор в прямом направлении; RIGHT_IN2 = LOW.
+const int RIGHT_IN2 = 15;  // GP15: HIGH/ШИМ включает правый мотор в обратном направлении; RIGHT_IN1 = LOW.
+const int MOTOR_LEFT_SIGN = 1;    // 1: вперёд через IN1; -1: через IN2.
+const int MOTOR_RIGHT_SIGN = -1;  // Замените по результату 01.3.
+const int PWM_MAX = 255;  // Диапазон по умолчанию; здесь ограничиваем команды.
+const int PWM_HZ = 20000;         // Частота ШИМ, Гц.
+
+// Знак команды задаёт направление, модуль — заполнение ШИМ, не скорость.
+void setMotor(int input1, int input2, int command) {
+  // input1/input2 — два входа одного драйвера, command — знаковая команда.
+  // Ограничиваем модуль: команда 300 не должна означать заполнение выше 100%.
+  command = constrain(command, -PWM_MAX, PWM_MAX);
+  if (command &gt;= 0) {
+    // Сначала выключаем противоположный вход, затем задаём нужное заполнение.
+    analogWrite(input2, 0);
+    analogWrite(input1, command);
+  } else {
+    analogWrite(input1, 0);
+    analogWrite(input2, -command);
+  }
 }
 
-void loop(){delay(100);}
+// Положительные команды — движение колёс вперёд после настройки знаков.
+void setMotors(int leftCommand, int rightCommand) {
+  // Знаки связывают электрическое направление со словом «вперёд» для робота.
+  // Например, при знаке -1 команда +100 становится -100: ШИМ идёт на IN2.
+  setMotor(LEFT_IN1, LEFT_IN2, leftCommand * MOTOR_LEFT_SIGN);
+  setMotor(RIGHT_IN1, RIGHT_IN2, rightCommand * MOTOR_RIGHT_SIGN);
+}
+
+void stopMotors() {
+  // Нулевой ШИМ на всех четырёх входах: оба двигателя выключены, выбег.
+  analogWrite(LEFT_IN1, 0);
+  analogWrite(LEFT_IN2, 0);
+  analogWrite(RIGHT_IN1, 0);
+  analogWrite(RIGHT_IN2, 0);
+}
+
+void beginMotors() {
+  pinMode(LEFT_IN1, OUTPUT);
+  pinMode(LEFT_IN2, OUTPUT);
+  pinMode(RIGHT_IN1, OUTPUT);
+  pinMode(RIGHT_IN2, OUTPUT);
+  digitalWrite(LEFT_IN1, LOW);
+  digitalWrite(LEFT_IN2, LOW);
+  digitalWrite(RIGHT_IN1, LOW);
+  digitalWrite(RIGHT_IN2, LOW);
+  // По умолчанию ШИМ 1 кГц; здесь меняем частоту на выбранные 20 кГц.
+  analogWriteFreq(PWM_HZ);
+}
+
+// SW1/SB1 — пуск, SW2/SB2 — остановка. Нажатая кнопка даёт HIGH.
+const int START_BUTTON = 12;  // GP12: нажмите SW1/SB1, чтобы начать опыт.
+const int STOP_BUTTON = 13;   // GP13: нажмите SW2/SB2, чтобы прекратить опыт.
+
+bool stopRequested() {
+  return digitalRead(STOP_BUTTON) == HIGH;
+}
+
+// Пауза с опросом SW2. false означает, что опыт нужно прекратить.
+bool pauseMs(unsigned long durationMs) {
+  // Запоминаем начало; затем считаем прошедшее время, а не число проходов.
+  // Здесь только ожидание с проверкой кнопки; вызывающий код выключает моторы.
+  unsigned long startedMs = millis();
+  while (millis() - startedMs &lt; durationMs) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(5);
+  }
+  return true;
+}
+
+// Начинаем сразу после нажатия SW1; SW2 может отменить запуск.
+bool waitForStart() {
+  pinMode(START_BUTTON, INPUT);  // Внешние цепи кнопок уже есть на плате.
+  pinMode(STOP_BUTTON, INPUT);
+  Serial.println(&quot;SW1: start; SW2: stop&quot;);
+  while (digitalRead(START_BUTTON) == LOW) {
+    if (stopRequested()) {
+      return false;
+    }
+    delay(10);
+  }
+  return !stopRequested();  // При одновременном нажатии приоритет у SW2.
+}
+
+// Аналоговые OUT датчиков линии; общий GND, сигнал только 0..3.3 В.
+const int LINE_LEFT = 27;   // GP27 / A1 / X6.2: левый датчик.
+const int LINE_RIGHT = 28;  // GP28 / A2 / X6.1: правый датчик.
+// Условные отсчёты ADC. Замените средними из урока 01.6.
+const int WHITE_LEFT = 800;    // Левый датчик над белым.
+const int BLACK_LEFT = 3200;   // Левый датчик над чёрным.
+const int WHITE_RIGHT = 800;   // Правый датчик над белым.
+const int BLACK_RIGHT = 3200;  // Правый датчик над чёрным.
+const int MIN_CONTRAST = 100;  // Минимальная разность чёрного и белого, ADC.
+
+// 0 — белое, 1 — чёрное. Работает и при black &lt; white.
+float blackLevel(int raw, int white, int black) {
+  // raw-white — разность с белым; black-white — весь калибровочный промежуток.
+  // При raw=2000, white=800, black=3200: 1200/2400 = 0.5.
+  // float(...) нужен ДО деления, иначе два int отбросят дробную часть.
+  // Вызываем только после проверки контраста: знаменатель не должен быть нулём.
+  float value = float(raw - white) / (black - white);
+  // Значения ниже 0 заменяем на 0, выше 1 — на 1; середину не меняем.
+  return constrain(value, 0.0f, 1.0f);
+}
+
+bool lineCalibrationOK() {
+  bool leftOK = abs(BLACK_LEFT - WHITE_LEFT) &gt;= MIN_CONTRAST;
+  bool rightOK = abs(BLACK_RIGHT - WHITE_RIGHT) &gt;= MIN_CONTRAST;
+  return leftOK &amp;&amp; rightOK;
+}
+
+float leftBlackLevel() {
+  int raw = analogRead(LINE_LEFT);
+  return blackLevel(raw, WHITE_LEFT, BLACK_LEFT);
+}
+
+float rightBlackLevel() {
+  int raw = analogRead(LINE_RIGHT);
+  return blackLevel(raw, WHITE_RIGHT, BLACK_RIGHT);
+}
+
+const int BASE_COMMAND = 85;  // ШИМ, не скорость в м/с.
+const float LINE_GAIN = 100;  // Усиление разности затемнений.
+const unsigned long RUN_MS = 6000;
+const unsigned long LOST_LINE_MS = 250;
+
+void setup() {
+  Serial.begin(115200);
+  beginMotors();
+  // По умолчанию ADC возвращает 0..1023 (10 бит).
+  // Выбираем 12 бит: 0..4095, как при калибровке в уроке 01.6.
+  analogReadResolution(12);
+  if (!lineCalibrationOK()) {
+    Serial.println(&quot;Low contrast: repeat calibration in lesson 01.6&quot;);
+    return;
+  }
+  if (!waitForStart()) {
+    return;
+  }
+
+  unsigned long startedMs = millis();
+  unsigned long lastSeenMs = startedMs;
+  while (millis() - startedMs &lt; RUN_MS &amp;&amp; !stopRequested()) {
+    float left = leftBlackLevel();
+    float right = rightBlackLevel();
+    unsigned long nowMs = millis();
+    if (left &gt; 0.10f || right &gt; 0.10f) {
+      lastSeenMs = nowMs;
+    }
+    if (nowMs - lastSeenMs &gt; LOST_LINE_MS) {
+      break;  // Оба датчика долго видят белое.
+    }
+    // Больше чёрного слева: линия сместилась влево, поворачиваем туда же.
+    // 0.75-0.25=0.5; при усилении 100 поправка +50, команды 35 и 135.
+    float error = left - right;
+    int correction = int(LINE_GAIN * error);
+    correction = constrain(correction, -BASE_COMMAND, BASE_COMMAND);
+    setMotors(BASE_COMMAND - correction, BASE_COMMAND + correction);
+    if (!pauseMs(10)) {
+      break;
+    }
+  }
+  stopMotors();
+}
+
+void loop() {
+  // Опыт выполняется один раз в setup(). Для повторения перезапустите плату.
+}
 </code></pre>
-<h2>3. Проверка результата</h2>
-<p>На вывешенных колёсах подведите чёрный образец сначала под левый, потом под правый датчик. Проверьте направление команды. После этого настройте регулятор на линии с плавными поворотами. Убедитесь, что при смещении робот возвращается к центру, а не уходит дальше. При устойчивых колебаниях уменьшите Kp или базовую скорость. Уберите разметку и проверьте остановку.</p>
-<h2>4. Самостоятельная работа</h2>
-<p>Проведите серию заездов с разным выносом датчиков перед осью. Сравните максимально устойчивую скорость и поведение в поворотах. Подготовьте функцию <code>followStep()</code>, которую можно вызывать из цикла другой задачи.</p>
+<h3>Разбираем выполнение по шагам</h3>
+<p>Начало программы содержит моторный блок, запуск и остановку, затем настройки и нормализацию датчиков. В <code>setup()</code> сначала проверяется контраст обоих каналов. До успешной проверки и SW1 движения нет.</p>
+<p>В каждой итерации отдельно получаем <code>left</code> и <code>right</code>, обновляем <code>lastSeenMs</code>, проверяем длительность отсутствия линии. Затем из разности получаем целую поправку, ограничиваем её и передаём две команды.</p>
+<p>Имена <code>RUN_MS</code> и <code>LOST_LINE_MS</code> описывают разные пределы: максимальное время всего опыта и время допустимого отсутствия линии. Их не следует смешивать одной задержкой. В конце цикла независимо от причины выхода четыре моторных входа обнуляются.</p>
+<p>Для первого анализа следите за числами при ручном смещении. Не добавляйте вывод в каждую быструю итерацию без оценки задержек: чтения, печать и фильтры меняют реакцию всей системы.</p>
+<h2>4. Выполнение опыта и проверка результата</h2>
+<ol>
+<li>Скопируйте четыре измеренные опоры, проверьте привязку L/R и знаки приводов.</li>
+<li>При вывешенных колёсах смещайте образец влево и вправо и проверьте направление команды по числовым примерам.</li>
+<li>На полу вручную сместите робота относительно линии и убедитесь, что оба канала не остаются одновременно белыми в широком диапазоне положений.</li>
+<li>Выполните короткие заезды по прямой, затем плавной дуге. При верном знаке и колебаниях уменьшайте усиление или команду, меняя один параметр.</li>
+<li>Уберите линию: моторы должны выключиться после принятого времени отсутствия. Проверьте SW2.</li>
+</ol>
+<h2>5. Самостоятельная работа</h2>
+<p>Измените вынос датчиков перед осью и сравните повороты при одинаковых настройках. Затем выделите шаг следования в функцию <code>followStep()</code>: решите, какие измерения она получает и что возвращает при потере линии. Такой интерфейс понадобится для объединения с подсчётом меток.</p>
 <h2>Источники</h2>
 <ul>
 <li><a href="https://robot.mipt.ru/uchastnikam/reglament/requirements_26_27_practice/">ЦПМК. Умения и навыки практического тура</a>.</li>
